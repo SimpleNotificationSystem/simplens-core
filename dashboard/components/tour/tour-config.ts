@@ -114,11 +114,11 @@ export const tourSteps: DriveStep[] = [
         },
     },
     {
-        element: '[data-tour="nav-payload-studio"]',
+        element: '[data-tour="nav-storage"]',
         popover: {
-            title: "Payload Studio",
+            title: "Storage",
             description:
-                "Get the request schema JSON for your required plugins for single and batch request api endpoints.",
+                "Configure, enable, and activate storage providers for notification attachments and file uploads.",
             side: "right",
             align: "start",
         },
@@ -129,6 +129,26 @@ export const tourSteps: DriveStep[] = [
             title: "Admin Alerts",
             description:
                 "Configure which channels (email, Slack, etc.) receive system alert notifications.",
+            side: "right",
+            align: "start",
+        },
+    },
+    {
+        element: '[data-tour="nav-payload-studio"]',
+        popover: {
+            title: "Payload Studio",
+            description:
+                "Get the request schema JSON for your required plugins for single and batch request api endpoints.",
+            side: "right",
+            align: "start",
+        },
+    },
+    {
+        element: '[data-tour="nav-keys"]',
+        popover: {
+            title: "API Keys",
+            description:
+                "Create, manage, and revoke API keys and monitor their usage statistics.",
             side: "right",
             align: "start",
         },

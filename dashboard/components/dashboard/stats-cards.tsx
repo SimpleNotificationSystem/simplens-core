@@ -87,7 +87,7 @@ function StatsCard({ card }: { card: StatsCardConfig }) {
             />
 
             <CardHeader className="flex flex-row items-center gap-2 space-y-0 pb-2 relative z-10">
-                <div className={cn("p-2 rounded-lg bg-white/50 dark:bg-black/20 backdrop-blur-sm", card.iconColor)}>
+                <div className={cn("p-2 rounded-lg bg-background", card.iconColor)}>
                     <card.icon className="h-5 w-5" />
                 </div>
                 <CardTitle className="text-sm font-medium text-foreground/80">{card.title}</CardTitle>

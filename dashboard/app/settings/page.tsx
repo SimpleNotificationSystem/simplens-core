@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useGlassmorphism } from "@/components/glassmorphism-provider";
 import { useTour } from "@/components/tour/tour-provider";
 import {
     ChevronDown,
@@ -33,7 +32,6 @@ import { toast } from "sonner";
 import packageJson from "../../package.json";
 
 export default function SettingsPage() {
-    const { enabled, setEnabled } = useGlassmorphism();
     const { restartTour } = useTour();
 
     const [settings, setSettings] = useState<OperationalSettings | null>(null);
@@ -129,34 +127,18 @@ export default function SettingsPage() {
             description="System operational parameters, runtime synchronization, and configuration"
         >
             <div className="mx-auto w-full max-w-5xl space-y-6 pb-12">
-                {/* 1. Appearance & Tour */}
+                {/* 1. Guided Tour */}
                 <Card className="border-border/60">
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base font-semibold flex items-center gap-2">
                             <Sparkles className="h-4 w-4 text-pink-500" />
-                            Appearance & Tour
+                            Guided Tour
                         </CardTitle>
                         <CardDescription className="text-xs">
-                            Visual styling layers and interactive guided walkthroughs
+                            Interactive walkthrough of the dashboard and its features
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="flex items-center justify-between gap-4">
-                            <div className="space-y-1">
-                                <p className="text-sm font-medium">Glassmorphism Layer</p>
-                                <p className="text-xs text-muted-foreground">
-                                    Applies frosted-glass styling to dashboard UI components.
-                                </p>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <Switch
-                                    checked={enabled}
-                                    onCheckedChange={setEnabled}
-                                    aria-label="Toggle glassmorphism layer"
-                                />
-                            </div>
-                        </div>
-                        <Separator />
                         <div className="flex items-center justify-between gap-4">
                             <div className="space-y-1">
                                 <p className="text-sm font-medium">Dashboard Tour</p>

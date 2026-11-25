@@ -3,7 +3,6 @@ import { Poppins, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
-import { GlassmorphismProvider } from "@/components/glassmorphism-provider";
 import { SidebarPinProvider } from "@/components/sidebar-pin-provider";
 import { TourProvider } from "@/components/tour/tour-provider";
 import "./globals.css";
@@ -46,12 +45,10 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <SidebarPinProvider>
-            <GlassmorphismProvider>
-              <TourProvider>
-                {children}
-              </TourProvider>
-              <Toaster richColors position="top-right" />
-            </GlassmorphismProvider>
+            <TourProvider>
+              {children}
+            </TourProvider>
+            <Toaster richColors position="top-right" />
           </SidebarPinProvider>
         </ThemeProvider>
       </body>
