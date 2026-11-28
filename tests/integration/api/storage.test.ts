@@ -54,6 +54,10 @@ describe('Storage & File Attachments API Integration', () => {
 
         app = express();
         app.use(express.json());
+        app.use((req, _res, next) => {
+            req.user = { sub: 'admin-1', username: 'admin', role: 'admin' };
+            next();
+        });
         app.use('/api/file', file_router);
         app.use('/api/storage', storage_router);
     });

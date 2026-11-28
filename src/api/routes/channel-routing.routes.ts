@@ -11,8 +11,11 @@ import {
   setChannelRouting,
   deleteChannelRouting,
 } from '../controllers/channel-routing.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 router.get('/', listChannelRoutings);
 router.get('/:channel', getChannelRouting);

@@ -9,8 +9,11 @@ import {
     activateStorageProvider,
     deleteStorageProvider,
 } from '../controllers/storage.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 // GET /api/storage/status - Check if an active storage provider is available
 router.get('/status', getActiveStorageProviderStatus);

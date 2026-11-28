@@ -775,6 +775,11 @@ export interface AdminJwtPayload {
     exp?: number;
 }
 
+export interface AccessControlOptions {
+    type: ApiKeyType[];
+    allowUnauthenticated?: boolean;
+}
+
 export type ApiKeyType = z.infer<typeof apiKeyTypeSchema>;
 export type ApiKeyStatus = z.infer<typeof apiKeyStatusSchema>;
 export type ApiKeyUsage = z.infer<typeof apiKeyUsageSchema>;

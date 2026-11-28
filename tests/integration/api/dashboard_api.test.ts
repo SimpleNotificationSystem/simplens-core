@@ -173,6 +173,7 @@ const createTestApp = async () => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ message: 'API KEY missing' });
     }
+    req.user = { sub: 'admin-1', username: 'admin', role: 'admin' };
     next();
   });
 

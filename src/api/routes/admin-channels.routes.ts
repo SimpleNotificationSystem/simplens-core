@@ -13,8 +13,11 @@ import {
   updateAdminChannel,
   deleteAdminChannel
 } from '../controllers/admin-channels-crud.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 // GET /admin-channels/providers - List available providers with schemas
 router.get('/providers', getProviders);

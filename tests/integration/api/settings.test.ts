@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import settings_router from '@src/api/routes/settings.routes.js';
-import { auth_middleware } from '@src/api/middlewares/auth_middleware.js';
+import { auth_middleware } from '@src/api/middlewares/auth.middleware.js';
 import { dynamicConfig } from '@src/config/dynamic-config.service.js';
 import { generateAdminJwt } from '@src/api/utils/jwt.utils.js';
 

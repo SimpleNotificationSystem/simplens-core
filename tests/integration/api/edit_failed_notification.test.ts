@@ -143,6 +143,10 @@ vi.mock('../../../src/plugins/index.js', () => ({
 const createTestApp = async () => {
   const app = express();
   app.use(express.json());
+  app.use((req, _res, next) => {
+    req.user = { sub: 'admin-1', username: 'admin', role: 'admin' };
+    next();
+  });
 
   const notificationsRouter = (await import('../../../src/api/routes/notifications-management.routes.js')).default;
   app.use('/api/notifications', notificationsRouter);

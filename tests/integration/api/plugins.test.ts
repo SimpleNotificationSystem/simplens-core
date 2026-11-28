@@ -42,6 +42,10 @@ describe('Plugins API Integration', () => {
     vi.clearAllMocks();
     app = express();
     app.use(express.json());
+    app.use((req, _res, next) => {
+      req.user = { sub: 'admin-1', username: 'admin', role: 'admin' };
+      next();
+    });
     app.use('/api/plugins', pluginsRouter);
   });
 

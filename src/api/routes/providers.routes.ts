@@ -16,8 +16,11 @@ import {
   getProviderRateLimit,
   resetProviderRateLimit,
 } from '../controllers/providers.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 router.get('/', listProviders);
 router.post('/test', testProvider);

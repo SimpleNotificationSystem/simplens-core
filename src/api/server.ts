@@ -29,7 +29,7 @@ import { dynamicConfig } from '@src/config/dynamic-config.service.js';
 import { disconnectRedis } from '@src/config/redis.config.js';
 import { createHealthProbeServer } from '@src/utils/k8s-health-probe.js';
 import type { HealthProbeServer } from '@src/types/types.js';
-import { auth_middleware } from './middlewares/auth_middleware.js';
+import { auth_middleware } from './middlewares/auth.middleware.js';
 import { ApiKeyUsageAggregator } from './utils/api-key-cache.js';
 import http from 'http';
 import helmet from 'helmet';
