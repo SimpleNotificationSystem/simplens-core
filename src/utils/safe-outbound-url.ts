@@ -225,7 +225,7 @@ export function validateOutboundWebhookUrlSync(rawUrl: string): OutboundUrlSyncV
         return { valid: false, error: 'Invalid webhook URL' };
     }
 
-    if (env.NODE_ENV != "production") {
+    if (env.NODE_ENV === "development") {
        return { valid: true, url: parsed };
     }
 
