@@ -30,6 +30,7 @@ import { disconnectRedis } from '@src/config/redis.config.js';
 import { createHealthProbeServer } from '@src/utils/k8s-health-probe.js';
 import type { HealthProbeServer } from '@src/types/types.js';
 import { auth_middleware } from './middlewares/auth.middleware.js';
+import { createCorsDelegate } from './utils/cors.utils.js';
 import { ApiKeyUsageAggregator } from './utils/api-key-cache.js';
 import http from 'http';
 import helmet from 'helmet';
@@ -64,10 +65,7 @@ app.use(express.json({ limit: '1mb' }));
 
 app.use(helmet());
 
-app.use(cors({
-    origin: true,
-    credentials: true,
-}));
+app.use(cors(createCorsDelegate(() => env.CORS_ALLOWED_ORIGINS)));
 
 // check whether the BASE_PATH is a valid one
 let BASE_PATH = env.BASE_PATH;

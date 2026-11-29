@@ -10,6 +10,18 @@ const WORKER_ID = process.env.WORKER_ID || `worker-${randomUUID().slice(0, 8)}`;
 export const INSECURE_JWT_SECRET_FALLBACK = "simplens-default-jwt-secret-key-change-in-production";
 
 /**
+ * Parses a comma-separated list of allowed CORS origins.
+ * Wildcards ('*') are excluded because credentialed CORS must never use a wildcard.
+ */
+export function parseCorsAllowedOrigins(raw?: string): string[] {
+    if (!raw) return [];
+    return raw
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter((origin) => origin.length > 0 && origin !== '*');
+}
+
+/**
  * Validates that JWT_SECRET is explicitly configured and cryptographically strong.
  * Throws a fatal error if missing, set to insecure default, or too short.
  */
@@ -73,6 +85,11 @@ export const env = {
 
     // Application Base Path
     BASE_PATH: <string>process.env.BASE_PATH || "",
+
+    // CORS Allowed Origins (comma-separated; empty blocks all cross-origin browser requests)
+    get CORS_ALLOWED_ORIGINS(): string[] {
+        return parseCorsAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS);
+    },
 
     // ========================================================================
     // 2. DYNAMIC OPERATIONAL VARIABLES (Delegated to DynamicConfigService)

@@ -285,5 +285,23 @@ describe('Auth Middleware', () => {
             expect(res.json).toHaveBeenCalledWith({ message: 'Invalid API KEY' });
             expect(next).not.toHaveBeenCalled();
         });
+
+        it('should return 401 without 500 or error log when simplens_session cookie has malformed percent-encoding', async () => {
+            const { apiLogger } = await import('@src/workers/utils/logger.js');
+            const req = createMockRequest(
+                undefined,
+                '/api/notifications',
+                'simplens_session=%E0%A4%A'
+            ) as Request;
+            const res = createMockResponse() as Response;
+            const next = vi.fn();
+
+            authMiddleware.auth_middleware(req, res, next as NextFunction);
+
+            expect(res.status).toHaveBeenCalledWith(401);
+            expect(res.json).toHaveBeenCalledWith({ message: 'Invalid API KEY' });
+            expect(next).not.toHaveBeenCalled();
+            expect(apiLogger.error).not.toHaveBeenCalled();
+        });
     });
 });

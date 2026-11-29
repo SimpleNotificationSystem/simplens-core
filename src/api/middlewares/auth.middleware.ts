@@ -87,7 +87,12 @@ export const auth_middleware = (
         } else if (req.headers.cookie) {
             const match = req.headers.cookie.match(/(?:^|;\s*)simplens_session=([^;]+)/);
             if (match) {
-                token = decodeURIComponent(match[1]).trim();
+                try {
+                    token = decodeURIComponent(match[1]).trim();
+                } catch {
+                    res.status(401).json({ message: 'Invalid API KEY' });
+                    return;
+                }
             }
         }
 
