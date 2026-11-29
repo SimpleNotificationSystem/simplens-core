@@ -12,7 +12,9 @@ import {
 import { getOrCreateEncryptionKey } from '@src/admin-alerts/key-manager.js';
 import { encrypt } from '@src/utils/encryption.utils.js';
 import {
+    minioStorageConfigSchema,
     storageProviderCreateSchema,
+    storageProviderTestSchema,
     storageProviderUpdateSchema,
 } from '@src/types/schemas.js';
 import { apiLogger as logger } from '@src/workers/utils/logger.js';
@@ -351,15 +353,16 @@ export const getAvailableStorageProviders = (_req: Request, res: Response): void
  */
 export const testStorageConnection = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { provider_type, config } = req.body;
-
-        if (!provider_type || !config) {
+        const bodyValidation = storageProviderTestSchema.safeParse(req.body);
+        if (!bodyValidation.success) {
             res.status(400).json({
                 success: false,
-                error: 'Missing required fields: provider_type, config',
+                error: 'Missing or invalid fields: provider_type, config',
             });
             return;
         }
+
+        const { provider_type, config } = bodyValidation.data;
 
         if (!hasStorageProvider(provider_type)) {
             res.status(400).json({
@@ -369,7 +372,21 @@ export const testStorageConnection = async (req: Request, res: Response): Promis
             return;
         }
 
-        const provider = getStorageProvider(provider_type, config);
+        let validatedConfig: Record<string, unknown> = config;
+        if (provider_type === 'minio') {
+            const configValidation = minioStorageConfigSchema.safeParse(config);
+            if (!configValidation.success) {
+                res.status(400).json({
+                    success: false,
+                    error: configValidation.error.issues[0]?.message || 'Invalid storage configuration',
+                    details: configValidation.error.issues,
+                });
+                return;
+            }
+            validatedConfig = configValidation.data;
+        }
+
+        const provider = getStorageProvider(provider_type, validatedConfig);
         const result = await provider.testConnection();
 
         if (result.success) {
@@ -384,7 +401,7 @@ export const testStorageConnection = async (req: Request, res: Response): Promis
         logger.error('Error testing storage connection:', err);
         res.status(500).json({
             success: false,
-            error: err instanceof Error ? err.message : 'Internal error testing storage connection',
+            error: 'Internal error testing storage connection',
         });
     }
 };

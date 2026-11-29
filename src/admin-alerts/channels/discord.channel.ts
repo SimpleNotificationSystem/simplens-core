@@ -70,6 +70,7 @@ export class DiscordChannel implements AdminChannelProvider {
             const response = await fetch(this.webhookUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                redirect: 'error',
                 body: JSON.stringify({
                     embeds: [
                         {

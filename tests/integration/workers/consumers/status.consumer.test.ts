@@ -56,6 +56,11 @@ vi.mock('@src/workers/utils/logger.js', () => ({
     },
 }));
 
+const mockSafePostJson = vi.fn();
+vi.mock('@src/utils/safe-http-client.js', () => ({
+    safePostJson: (...args: unknown[]) => mockSafePostJson(...args),
+}));
+
 describe('Status Consumer', () => {
     let statusConsumer: typeof import('../../../../src/workers/consumers/status.consumer.js');
     let capturedMessageHandler: ((payload: any) => Promise<void>) | null = null;
@@ -73,10 +78,11 @@ describe('Status Consumer', () => {
             capturedMessageHandler = config.eachMessage;
         });
 
-        // Mock fetch for webhook tests
-        global.fetch = vi.fn().mockResolvedValue({
+        // Mock safePostJson for webhook tests
+        mockSafePostJson.mockResolvedValue({
             ok: true,
             status: 200,
+            statusText: 'OK',
         });
 
         statusConsumer = await import('../../../../src/workers/consumers/status.consumer.js');
@@ -332,13 +338,13 @@ describe('Status Consumer', () => {
             // Give the fire-and-forget webhook time to execute
             await new Promise(resolve => setTimeout(resolve, 10));
 
-            expect(global.fetch).toHaveBeenCalledWith(
+            expect(mockSafePostJson).toHaveBeenCalledWith(
                 'https://example.com/webhook',
                 expect.objectContaining({
-                    method: 'POST',
-                    headers: expect.objectContaining({
-                        'Content-Type': 'application/json',
-                    }),
+                    notification_id: expect.any(String),
+                }),
+                expect.objectContaining({
+                    timeoutMs: 30000,
                 })
             );
         });
@@ -349,14 +355,14 @@ describe('Status Consumer', () => {
 
             await capturedMessageHandler!(kafkaMessage);
 
-            expect(global.fetch).not.toHaveBeenCalled();
+            expect(mockSafePostJson).not.toHaveBeenCalled();
         });
 
         it('should handle webhook failure gracefully (single attempt)', async () => {
             const statusData = createStatusMessage();
             const kafkaMessage = createKafkaMessage(statusData);
 
-            (global.fetch as any).mockResolvedValueOnce({
+            mockSafePostJson.mockResolvedValueOnce({
                 ok: false,
                 status: 500,
                 statusText: 'Internal Server Error',
@@ -369,7 +375,7 @@ describe('Status Consumer', () => {
             await new Promise(resolve => setTimeout(resolve, 10));
 
             // Webhook should only be called once (no retries)
-            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(mockSafePostJson).toHaveBeenCalledTimes(1);
         });
 
         it('should handle notification not found gracefully', async () => {
@@ -403,7 +409,7 @@ describe('Status Consumer', () => {
 
             const abortError = new Error('Request was aborted');
             abortError.name = 'AbortError';
-            (global.fetch as any).mockRejectedValue(abortError);
+            mockSafePostJson.mockRejectedValue(abortError);
 
             // Should not throw - handle timeout gracefully
             await expect(capturedMessageHandler!(kafkaMessage)).resolves.not.toThrow();
@@ -412,7 +418,7 @@ describe('Status Consumer', () => {
             await new Promise(resolve => setTimeout(resolve, 10));
 
             // Webhook should only be called once (no retries)
-            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(mockSafePostJson).toHaveBeenCalledTimes(1);
         });
     });
 

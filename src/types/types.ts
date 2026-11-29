@@ -837,3 +837,29 @@ export interface UniformValidationErrorResponse {
   message: string;
   errors: ValidationErrorDetail[];
 }
+
+// ============================================================================
+// OUTBOUND HTTP & SSRF PROTECTION TYPES
+// ============================================================================
+
+export type OutboundUrlSyncValidationResult =
+  | { valid: true; url: URL }
+  | { valid: false; error: string };
+
+export interface SafeOutboundUrlResult {
+  url: URL;
+  hostname: string;
+  resolvedIp: string;
+  family: 4 | 6;
+}
+
+export interface SafeHttpPostOptions {
+  timeoutMs?: number;
+  headers?: Record<string, string>;
+}
+
+export interface SafeHttpResponse {
+  ok: boolean;
+  status: number;
+  statusText: string;
+}

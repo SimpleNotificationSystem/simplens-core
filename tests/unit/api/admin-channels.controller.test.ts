@@ -115,26 +115,34 @@ describe('Admin Channel Controllers', () => {
         });
 
         it('testConnection handles success, failure, and thrown error', async () => {
+            const validDiscordUrl = 'https://discord.com/api/webhooks/123456789/abcdef';
             const res1 = createRes();
-            await testConnection({ body: { channel_type: 'discord', config: { webhook_url: 'https://x' } } } as Request, res1);
+            await testConnection({ body: { channel_type: 'discord', config: { webhook_url: validDiscordUrl } } } as Request, res1);
             expect(res1.json).toHaveBeenCalledWith({ success: true, message: 'Test message sent successfully!' });
+
+            mockGetChannelProvider.mockClear();
+            const resBlocked = createRes();
+            await testConnection({ body: { channel_type: 'discord', config: { webhook_url: 'http://127.0.0.1:3999/hook' } } } as Request, resBlocked);
+            expect(resBlocked.status).toHaveBeenCalledWith(400);
+            expect(mockGetChannelProvider).not.toHaveBeenCalled();
 
             mockGetChannelProvider.mockReturnValueOnce({
                 testConnection: vi.fn().mockResolvedValue({ success: false, error: 'Bad webhook' }),
             });
             const res2 = createRes();
-            await testConnection({ body: { channel_type: 'discord', config: {} } } as Request, res2);
+            await testConnection({ body: { channel_type: 'discord', config: { webhook_url: validDiscordUrl } } } as Request, res2);
             expect(res2.json).toHaveBeenCalledWith({ success: false, error: 'Bad webhook' });
 
             mockGetChannelProvider.mockImplementationOnce(() => {
                 throw new Error('network error');
             });
             const res3 = createRes();
-            await testConnection({ body: { channel_type: 'discord', config: {} } } as Request, res3);
+            await testConnection({ body: { channel_type: 'discord', config: { webhook_url: validDiscordUrl } } } as Request, res3);
             expect(res3.status).toHaveBeenCalledWith(500);
         });
 
-        it('validateConfig covers missing fields, unsupported type, valid, invalid, and error', () => {
+        it('validateConfig covers missing fields, unsupported type, valid, invalid, non-string, and error', () => {
+            const validDiscordUrl = 'https://discord.com/api/webhooks/123456789/abcdef';
             const res1 = createRes();
             validateConfig({ body: {} } as Request, res1);
             expect(res1.status).toHaveBeenCalledWith(400);
@@ -146,21 +154,28 @@ describe('Admin Channel Controllers', () => {
 
             const res3 = createRes();
             validateConfig({ body: { channel_type: 'discord', config: { webhook_url: '' } } } as Request, res3);
-            expect(res3.json).toHaveBeenCalledWith({ valid: false, errors: ['Webhook URL is required'] });
+            expect(res3.status).toHaveBeenCalledWith(400);
+            expect(res3.json).toHaveBeenCalledWith(expect.objectContaining({ valid: false }));
 
             const res4 = createRes();
             validateConfig({ body: { channel_type: 'discord', config: { webhook_url: 'http://bad' } } } as Request, res4);
-            expect(res4.json).toHaveBeenCalledWith({ valid: false, errors: ['Webhook URL has invalid format'] });
+            expect(res4.status).toHaveBeenCalledWith(400);
+            expect(res4.json).toHaveBeenCalledWith(expect.objectContaining({ valid: false }));
+
+            const resNonStr = createRes();
+            validateConfig({ body: { channel_type: 'discord', config: { webhook_url: 123 } } } as Request, resNonStr);
+            expect(resNonStr.status).toHaveBeenCalledWith(400);
+            expect(resNonStr.json).toHaveBeenCalledWith(expect.objectContaining({ valid: false }));
 
             const res5 = createRes();
-            validateConfig({ body: { channel_type: 'discord', config: { webhook_url: 'https://good' } } } as Request, res5);
+            validateConfig({ body: { channel_type: 'discord', config: { webhook_url: validDiscordUrl } } } as Request, res5);
             expect(res5.json).toHaveBeenCalledWith({ valid: true });
 
             mockGetChannelProvider.mockImplementationOnce(() => {
                 throw new Error('crash');
             });
             const res6 = createRes();
-            validateConfig({ body: { channel_type: 'discord', config: {} } } as Request, res6);
+            validateConfig({ body: { channel_type: 'discord', config: { webhook_url: validDiscordUrl } } } as Request, res6);
             expect(res6.status).toHaveBeenCalledWith(500);
         });
     });

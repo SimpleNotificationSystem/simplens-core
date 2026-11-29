@@ -18,10 +18,18 @@ import {
 } from "./types.js";
 import type { UUID } from "crypto";
 import { validate, version } from "uuid";
+import { validateOutboundWebhookUrlSync } from "@src/utils/safe-outbound-url.js";
 
 // ============================================================================
 // BASE FIELD SCHEMAS
 // ============================================================================
+
+export const outboundWebhookUrlSchema = z
+  .string()
+  .refine((val) => validateOutboundWebhookUrlSync(val).valid, {
+    message:
+      "Webhook URL must be a valid public http/https URL without credentials or fragments",
+  });
 
 export const objectIdSchema = z.custom<mongoose.Types.ObjectId>(
   (val) => mongoose.Types.ObjectId.isValid(val as string),
@@ -64,7 +72,7 @@ const notificationPayloadFields = {
   recipient: z.record(z.string(), z.unknown()),
   content: z.record(z.string(), z.unknown()),
   variables: variablesSchema.optional(),
-  webhook_url: z.url(),
+  webhook_url: outboundWebhookUrlSchema,
   scheduled_at: z.coerce.date().optional(),
 };
 
@@ -78,7 +86,7 @@ const notificationRequestFields = {
     .optional(),
   content: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
   scheduled_at: z.coerce.date().optional(),
-  webhook_url: z.url(),
+  webhook_url: outboundWebhookUrlSchema,
 };
 
 const notificationTemplateFields = {
@@ -132,7 +140,7 @@ export const notificationStatusTopicSchema = z.object({
   status: z.enum(NOTIFICATION_STATUS_SF),
   message: z.string(),
   retry_count: z.number().int().min(0),
-  webhook_url: z.url(),
+  webhook_url: outboundWebhookUrlSchema,
   created_at: z.coerce.date(),
 });
 
@@ -1008,7 +1016,7 @@ export const editFailedNotificationSchema = z
     recipient: z.record(z.string(), z.unknown()).optional(),
     content: z.record(z.string(), z.unknown()).optional(),
     variables: variablesSchema.nullable().optional(),
-    webhook_url: z.url().optional(),
+    webhook_url: outboundWebhookUrlSchema.optional(),
     scheduled_at: z.coerce.date().nullable().optional(),
   })
   .strict();
@@ -1353,15 +1361,39 @@ export const storageProviderUpdateSchema = z.object({
   config: z.record(z.string(), z.string()).optional(),
 });
 
+export const storageProviderTestSchema = z.object({
+  provider_type: z.string().trim().min(1, 'Provider type is required'),
+  config: z.record(z.string(), z.unknown()),
+});
+
 export const minioStorageConfigSchema = z.object({
-  endPoint: z.string().trim().min(1, 'Endpoint is required'),
-  port: z.union([z.number(), z.string()]).optional().transform((val) => {
-    if (typeof val === 'string' && val.trim() !== '') {
-      const parsed = parseInt(val, 10);
-      return isNaN(parsed) ? undefined : parsed;
-    }
-    return typeof val === 'number' ? val : undefined;
-  }),
+  endPoint: z
+    .string()
+    .trim()
+    .min(1, 'Endpoint is required')
+    .refine(
+      (val) =>
+        !/[\s@\\]/.test(val) &&
+        !Array.from(val).some((ch) => {
+          const code = ch.charCodeAt(0);
+          return code < 32 || code === 127;
+        }),
+      { message: 'Endpoint contains invalid characters' },
+    ),
+  port: z
+    .union([z.number(), z.string()])
+    .optional()
+    .transform((val) => {
+      if (typeof val === 'string' && val.trim() !== '') {
+        const parsed = parseInt(val, 10);
+        return isNaN(parsed) ? undefined : parsed;
+      }
+      return typeof val === 'number' ? val : undefined;
+    })
+    .refine(
+      (port) => port === undefined || (Number.isInteger(port) && port >= 1 && port <= 65535),
+      { message: 'Port must be an integer between 1 and 65535' },
+    ),
   useSSL: z.union([z.boolean(), z.string()]).optional().transform((val) => {
     if (typeof val === 'string') return val.toLowerCase() === 'true';
     return Boolean(val);

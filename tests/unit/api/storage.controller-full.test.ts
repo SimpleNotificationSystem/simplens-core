@@ -178,16 +178,29 @@ describe('Storage Controller Full Coverage', () => {
         await testStorageConnection({ body: {} } as Request, res3);
         expect(res3.status).toHaveBeenCalledWith(400);
 
+        const validMinioConfig = {
+            endPoint: '127.0.0.1',
+            port: '9000',
+            useSSL: 'false',
+            accessKey: 'minioadmin',
+            secretKey: 'minioadmin',
+            bucket: 'simplens-attachments',
+        };
+
+        const resBadConfig = createRes();
+        await testStorageConnection({ body: { provider_type: 'minio', config: {} } } as Request, resBadConfig);
+        expect(resBadConfig.status).toHaveBeenCalledWith(400);
+
         mockGetStorageProvider.mockReturnValueOnce({
             testConnection: vi.fn().mockResolvedValue({ success: false, error: 'conn refused' }),
         });
         const res4 = createRes();
-        await testStorageConnection({ body: { provider_type: 'minio', config: {} } } as Request, res4);
+        await testStorageConnection({ body: { provider_type: 'minio', config: validMinioConfig } } as Request, res4);
         expect(res4.status).toHaveBeenCalledWith(400);
 
         mockGetStorageProvider.mockImplementationOnce(() => { throw new Error('crash'); });
         const res5 = createRes();
-        await testStorageConnection({ body: { provider_type: 'minio', config: {} } } as Request, res5);
+        await testStorageConnection({ body: { provider_type: 'minio', config: validMinioConfig } } as Request, res5);
         expect(res5.status).toHaveBeenCalledWith(500);
 
         mockStorageFind.mockResolvedValueOnce([{ name: 's1' }]);
