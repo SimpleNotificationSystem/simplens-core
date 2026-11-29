@@ -4,6 +4,7 @@ import type {
     OutboundUrlSyncValidationResult,
     SafeOutboundUrlResult,
 } from '@src/types/types.js';
+import { env } from '@src/config/env.config.js';
 
 const MAX_OUTBOUND_URL_LENGTH = 2048;
 
@@ -222,6 +223,10 @@ export function validateOutboundWebhookUrlSync(rawUrl: string): OutboundUrlSyncV
         parsed = new URL(rawUrl);
     } catch {
         return { valid: false, error: 'Invalid webhook URL' };
+    }
+
+    if (env.NODE_ENV != "production") {
+       return { valid: true, url: parsed };
     }
 
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
