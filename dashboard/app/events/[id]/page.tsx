@@ -907,7 +907,7 @@ export default function EventDetailPage({ params }: PageProps) {
                         <CardContent className="space-y-4">
                             <div className="flex items-center justify-between">
                                 <span className="text-sm text-muted-foreground">Status</span>
-                                <StatusBadge status={notification.status} />
+                                <StatusBadge status={notification.status} scheduledAt={notification.scheduled_at} />
                             </div>
                             <Separator />
                             <div className="flex items-center justify-between">

@@ -3,7 +3,13 @@ import notification_model from '@src/database/models/notification.models.js';
 import notification_template_model from '@src/database/models/notification-template.models.js';
 import outbox_model from '@src/database/models/outbox.models.js';
 import { NOTIFICATION_STATUS, OUTBOX_STATUS, getTopicForChannel, type notification } from '@src/types/types.js';
-import { safeValidateEditFailedNotificationRequest, resolveFileAttachmentConfig, createFileAttachmentArraySchema } from '@src/types/schemas.js';
+import {
+  safeValidateEditFailedNotificationRequest,
+  safeValidateListNotificationsQuery,
+  safeValidateRecentNotificationsQuery,
+  resolveFileAttachmentConfig,
+  createFileAttachmentArraySchema,
+} from '@src/types/schemas.js';
 import { PluginRegistry } from '@src/plugins/index.js';
 import { convert_notification_schema_to_outbox_schema, pruneEmptyValues, formatZodErrorResponse, toVariablesRecord, validateTemplateContent } from '../utils/utils.js';
 import { renderTemplateVariables } from '@src/utils/template-renderer.utils.js';
@@ -18,25 +24,38 @@ const extractChannelContent = (content: Record<string, unknown>, channel: string
   return channelContent || content;
 };
 
+const SORT_QUERY_MAP: Record<string, Record<string, 1 | -1>> = {
+  created_at_asc: { created_at: 1 },
+  created_at_desc: { created_at: -1 },
+  updated_at_asc: { updated_at: 1 },
+  updated_at_desc: { updated_at: -1 },
+  scheduled_at_asc: { scheduled_at: 1 },
+  scheduled_at_desc: { scheduled_at: -1 },
+  status_asc: { status: 1 },
+  status_desc: { status: -1 },
+};
+
 /**
  * GET /api/notifications
  * Lists notifications with pagination, sorting, and filtering
  */
 export const listNotifications = async (req: Request, res: Response): Promise<void> => {
   try {
-    const page = parseInt(req.query.page as string || '1', 10);
-    const limit = parseInt(req.query.limit as string || '20', 10);
-    const status = req.query.status as string;
-    const channel = req.query.channel as string;
-    const provider = req.query.provider as string;
-    const search = req.query.search as string;
-    const from = req.query.from as string;
-    const to = req.query.to as string;
+    const parsedQuery = safeValidateListNotificationsQuery(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({ error: 'Invalid query parameters', details: parsedQuery.error.issues });
+      return;
+    }
+
+    const { page, limit, status, channel, provider, search, from, to, sortBy } = parsedQuery.data;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const filter: any = {};
 
-    if (status) {
+    if (status === 'scheduled') {
+      filter.status = NOTIFICATION_STATUS.pending;
+      filter.scheduled_at = { $exists: true, $ne: null };
+    } else if (status) {
       filter.status = status;
     }
 
@@ -49,10 +68,11 @@ export const listNotifications = async (req: Request, res: Response): Promise<vo
     }
 
     if (search) {
+      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
-        { request_id: { $regex: search, $options: 'i' } },
-        { client_id: { $regex: search, $options: 'i' } },
-        { client_name: { $regex: search, $options: 'i' } }
+        { request_id: { $regex: escapedSearch, $options: 'i' } },
+        { client_id: { $regex: escapedSearch, $options: 'i' } },
+        { client_name: { $regex: escapedSearch, $options: 'i' } }
       ];
       if (/^[a-f0-9]{24}$/i.test(search)) {
         filter.$or.push({ _id: new mongoose.Types.ObjectId(search) });
@@ -66,24 +86,7 @@ export const listNotifications = async (req: Request, res: Response): Promise<vo
     }
 
     const skip = (page - 1) * limit;
-
-    const sortBy = (req.query.sortBy as string) || 'created_at_desc';
-    let sortField = 'created_at';
-    let sortOrder = 'desc';
-
-    if (sortBy.split('_').length === 3) {
-      sortField = sortBy.substring(0, sortBy.lastIndexOf('_'));
-      sortOrder = sortBy.substring(sortBy.lastIndexOf('_') + 1);
-    } else {
-      const lastUnderscore = sortBy.lastIndexOf('_');
-      if (lastUnderscore !== -1) {
-        sortField = sortBy.substring(0, lastUnderscore);
-        sortOrder = sortBy.substring(lastUnderscore + 1);
-      }
-    }
-
-    const sortDirection = sortOrder === 'asc' ? 1 : -1;
-    const sortQuery = { [sortField]: sortDirection };
+    const sortQuery = SORT_QUERY_MAP[sortBy] || { created_at: -1 };
 
     const [notifications, total] = await Promise.all([
       notification_model.find(filter)
@@ -133,7 +136,12 @@ export const listNotifications = async (req: Request, res: Response): Promise<vo
  */
 export const getRecentNotifications = async (req: Request, res: Response): Promise<void> => {
   try {
-    const limit = parseInt(req.query.limit as string || '10', 10);
+    const parsedQuery = safeValidateRecentNotificationsQuery(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({ error: 'Invalid query parameters', details: parsedQuery.error.issues });
+      return;
+    }
+    const { limit } = parsedQuery.data;
 
     const notifications = await notification_model.find()
       .sort({ created_at: -1 })

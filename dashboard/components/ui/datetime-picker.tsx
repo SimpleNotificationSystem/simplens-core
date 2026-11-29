@@ -92,6 +92,10 @@ export function DateTimePicker({ value, onChange, placeholder = "Pick a date & t
                     mode="single"
                     selected={date}
                     onSelect={handleDateSelect}
+                    classNames={{
+                        day_button:
+                            "data-[selected-single=true]:bg-blue-600 data-[selected-single=true]:text-white data-[selected-single=true]:hover:bg-blue-700 data-[selected-single=true]:hover:text-white",
+                    }}
                     initialFocus
                 />
                 <div className="border-t p-3 space-y-3">
@@ -132,9 +136,8 @@ export function DateTimePicker({ value, onChange, placeholder = "Pick a date & t
                     </div>
                     <Button
                         type="button"
-                        variant="outline"
                         size="sm"
-                        className="w-full"
+                        className="w-full bg-blue-600 text-white hover:bg-blue-700"
                         onClick={() => setIsOpen(false)}
                     >
                         Done

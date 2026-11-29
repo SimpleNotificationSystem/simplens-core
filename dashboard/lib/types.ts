@@ -66,6 +66,7 @@ export interface EditNotificationPayload {
 export interface DashboardStats {
   total: number;
   pending: number;
+  scheduled: number;
   processing: number;
   delivered: number;
   failed: number;
@@ -93,7 +94,7 @@ export interface PaginatedResponse<T> {
 }
 
 export interface NotificationFilters {
-  status?: NOTIFICATION_STATUS;
+  status?: NOTIFICATION_STATUS | "scheduled";
   channel?: Channel;
   search?: string;
   from?: string;

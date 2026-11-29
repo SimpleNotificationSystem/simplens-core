@@ -109,6 +109,74 @@ describe('Notifications Management Controller Unit Tests', () => {
         expect(res2.status).toHaveBeenCalledWith(500);
     });
 
+    it('listNotifications filters scheduled notifications when status=scheduled', async () => {
+        const queryChain = {
+            sort: vi.fn().mockReturnThis(),
+            skip: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockReturnThis(),
+            lean: vi.fn().mockResolvedValue([]),
+        };
+        mockFind.mockReturnValueOnce(queryChain);
+        mockCountDocuments.mockResolvedValueOnce(0);
+
+        const res = createRes();
+        await listNotifications({
+            query: {
+                status: 'scheduled',
+                sortBy: 'scheduled_at_asc',
+            },
+        } as unknown as Request, res);
+
+        expect(mockFind).toHaveBeenCalledWith({
+            status: 'pending',
+            scheduled_at: { $exists: true, $ne: null },
+        });
+        expect(queryChain.sort).toHaveBeenCalledWith({ scheduled_at: 1 });
+        expect(res.json).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: [],
+                total: 0,
+            })
+        );
+    });
+
+    it('listNotifications escapes regex metacharacters in search and rejects invalid query params with 400', async () => {
+        const queryChain = {
+            sort: vi.fn().mockReturnThis(),
+            skip: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockReturnThis(),
+            lean: vi.fn().mockResolvedValue([]),
+        };
+        mockFind.mockReturnValueOnce(queryChain);
+        mockCountDocuments.mockResolvedValueOnce(0);
+
+        const resSearch = createRes();
+        await listNotifications({
+            query: { search: '(test)[1]+' },
+        } as unknown as Request, resSearch);
+
+        expect(mockFind).toHaveBeenCalledWith({
+            $or: [
+                { request_id: { $regex: '\\(test\\)\\[1\\]\\+', $options: 'i' } },
+                { client_id: { $regex: '\\(test\\)\\[1\\]\\+', $options: 'i' } },
+                { client_name: { $regex: '\\(test\\)\\[1\\]\\+', $options: 'i' } },
+            ],
+        });
+
+        for (const badQuery of [
+            { status: ['scheduled', 'delivered'] },
+            { limit: '0' },
+            { limit: '101' },
+            { page: '0' },
+            { from: 'not-a-date' },
+            { sortBy: 'password_asc' },
+        ]) {
+            const resBad = createRes();
+            await listNotifications({ query: badQuery } as unknown as Request, resBad);
+            expect(resBad.status).toHaveBeenCalledWith(400);
+        }
+    });
+
     it('getRecentNotifications handles 200 and 500', async () => {
         mockFind.mockReturnValueOnce({
             sort: vi.fn().mockReturnThis(),

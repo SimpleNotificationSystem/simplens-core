@@ -38,6 +38,7 @@ describe('Dashboard Controller Full Coverage', () => {
         expect(res1.json).toHaveBeenCalledWith({
             total: 0,
             pending: 0,
+            scheduled: 0,
             processing: 0,
             delivered: 0,
             failed: 0,
@@ -45,15 +46,16 @@ describe('Dashboard Controller Full Coverage', () => {
         });
 
         mockAggregate
-            .mockResolvedValueOnce([{ total: 10, pending: 1, processing: 2, delivered: 6, failed: 1 }])
+            .mockResolvedValueOnce([{ total: 10, pending: 3, scheduled: 2, processing: 2, delivered: 4, failed: 1 }])
             .mockResolvedValueOnce([{ _id: 'email', count: 7 }, { _id: null, count: 3 }]);
         const res2 = createRes();
         await getDashboardStats({} as Request, res2);
         expect(res2.json).toHaveBeenCalledWith({
             total: 10,
-            pending: 1,
+            pending: 3,
+            scheduled: 2,
             processing: 2,
-            delivered: 6,
+            delivered: 4,
             failed: 1,
             byChannel: { email: 7 },
         });

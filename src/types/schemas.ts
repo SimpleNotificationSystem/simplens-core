@@ -1021,6 +1021,31 @@ export const editFailedNotificationSchema = z
   })
   .strict();
 
+export const listNotificationsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.enum(['pending', 'processing', 'delivered', 'failed', 'scheduled']).optional(),
+  channel: z.string().min(1).optional(),
+  provider: z.string().min(1).optional(),
+  search: z.string().optional(),
+  from: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid from date' }).optional(),
+  to: z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: 'Invalid to date' }).optional(),
+  sortBy: z.enum([
+    'created_at_asc',
+    'created_at_desc',
+    'updated_at_asc',
+    'updated_at_desc',
+    'scheduled_at_asc',
+    'scheduled_at_desc',
+    'status_asc',
+    'status_desc',
+  ]).default('created_at_desc'),
+});
+
+export const recentNotificationsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+});
+
 // ============================================================================
 // VALIDATION FUNCTIONS
 // ============================================================================
@@ -1046,6 +1071,11 @@ export const validateNotificationTemplateUpdateRequestSchema = (data: unknown) =
   notificationTemplateUpdateRequestSchema.parse(data);
 export const validateEditFailedNotificationRequest = (data: unknown) =>
   editFailedNotificationSchema.parse(data);
+
+export const safeValidateListNotificationsQuery = (data: unknown) =>
+  listNotificationsQuerySchema.safeParse(data);
+export const safeValidateRecentNotificationsQuery = (data: unknown) =>
+  recentNotificationsQuerySchema.safeParse(data);
 
 export const safeValidateBaseNotification = (data: unknown) =>
   baseNotificationSchema.safeParse(data);

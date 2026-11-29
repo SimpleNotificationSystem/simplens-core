@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
     Bell, CheckCircle, Clock, AlertTriangle, Mail, MessageCircle,
-    ShieldAlert, LucideIcon, Smartphone, Zap, ChevronLeft, ChevronRight
+    ShieldAlert, LucideIcon, Smartphone, Zap, ChevronLeft, ChevronRight, CalendarClock
 } from "lucide-react";
 import { cn, withBasePath } from "@/lib/utils";
 import type { DashboardStats } from "@/lib/types";
@@ -154,10 +154,9 @@ export function StatsGrid() {
     if (isLoading) {
         return (
             <div className="space-y-8">
-                <div className="grid gap-4 grid-cols-1 md:grid-cols-3 md:grid-rows-2 h-[300px]">
-                    <div className="md:row-span-2"><StatsCardSkeleton className="h-full" /></div>
-                    <StatsCardSkeleton /><StatsCardSkeleton />
-                    <StatsCardSkeleton /><StatsCardSkeleton />
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                    <StatsCardSkeleton /><StatsCardSkeleton /><StatsCardSkeleton />
+                    <StatsCardSkeleton /><StatsCardSkeleton /><StatsCardSkeleton />
                 </div>
                 <div className="h-40 bg-muted/10 rounded-xl animate-pulse" />
             </div>
@@ -167,6 +166,7 @@ export function StatsGrid() {
     if (statsError || !stats) return <div className="text-red-500">Failed to load stats</div>;
 
     const alertCount = alertStats?.count ?? 0;
+    const scheduledCount = stats.scheduled ?? 0;
     const deliveryRate = stats.total > 0 ? ((stats.delivered / stats.total) * 100).toFixed(1) : "0";
 
     // Fixed Cards Configuration
@@ -179,7 +179,6 @@ export function StatsGrid() {
             iconColor: "text-blue-600 dark:text-blue-400",
             gradientClass: "from-white to-blue-100 dark:from-blue-950/50 dark:to-blue-900",
             bgIconColor: "text-blue-500/10 dark:text-blue-400/10",
-            className: "md:row-span-2 h-full"
         },
         {
             title: "Alerts",
@@ -212,6 +211,16 @@ export function StatsGrid() {
             iconColor: "text-amber-600 dark:text-amber-400",
             gradientClass: "from-white to-yellow-200 dark:from-yellow-950/50 dark:to-yellow-900",
             bgIconColor: "text-amber-500/10 dark:text-amber-400/10",
+        },
+        {
+            title: "Scheduled",
+            value: scheduledCount.toLocaleString(),
+            description: scheduledCount > 0 ? "Waiting for scheduled time" : "None scheduled",
+            icon: CalendarClock,
+            iconColor: "text-indigo-600 dark:text-indigo-400",
+            gradientClass: "from-white to-indigo-100 dark:from-indigo-950/50 dark:to-indigo-900",
+            bgIconColor: "text-indigo-500/10 dark:text-indigo-400/10",
+            href: "/scheduled",
         },
         {
             title: "Failed",
@@ -283,9 +292,9 @@ export function StatsGrid() {
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            {/* Main Health Grid - 2x3 Layout */}
+            {/* Main Health Grid - 3x2 Layout */}
             <section>
-                <div className="grid gap-4 grid-cols-1 md:grid-cols-3 md:grid-rows-2">
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                     {fixedCards.map((card) => (
                         <StatsCard key={card.title} card={card} />
                     ))}

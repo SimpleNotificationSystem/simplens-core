@@ -115,18 +115,15 @@ export default function EventsPage() {
                 {/* Toolbar */}
                 <PageToolbar className="flex-col sm:flex-row gap-3">
                     <PageToolbarSection className="w-full sm:w-auto sm:flex-1 sm:max-w-md">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 rounded-md border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
-                          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-
-                          <Input
-                            placeholder="Search by notification ID, request ID, client ID/name..."
-                            value={searchInput}
-                            onChange={(e) => searchEvents(e.target.value)}
-                            className="border-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                          />
+                        <div className="relative flex-1">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                placeholder="Search by notification ID, request ID, client ID/name..."
+                                value={searchInput}
+                                onChange={(e) => searchEvents(e.target.value)}
+                                className="pl-9"
+                            />
                         </div>
-                      </div>
                     </PageToolbarSection>
 
                     <PageToolbarSection className="w-full sm:w-auto flex-wrap">
@@ -137,6 +134,7 @@ export default function EventsPage() {
                             <SelectContent>
                                 <SelectItem value="all">All Status</SelectItem>
                                 <SelectItem value="pending">Pending</SelectItem>
+                                <SelectItem value="scheduled">Scheduled</SelectItem>
                                 <SelectItem value="processing">Processing</SelectItem>
                                 <SelectItem value="delivered">Delivered</SelectItem>
                                 <SelectItem value="failed">Failed</SelectItem>
@@ -266,7 +264,7 @@ export default function EventsPage() {
                                             })()}
                                         </TableCell>
                                         <TableCell>
-                                            <StatusBadge status={notification.status} />
+                                            <StatusBadge status={notification.status} scheduledAt={notification.scheduled_at} />
                                         </TableCell>
                                         <TableCell>{notification.retry_count}</TableCell>
                                         <TableCell className="text-sm text-muted-foreground">

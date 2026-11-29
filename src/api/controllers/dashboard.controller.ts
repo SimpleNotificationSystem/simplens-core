@@ -15,6 +15,20 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
           _id: null,
           total: { $sum: 1 },
           pending: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+          scheduled: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$status', 'pending'] },
+                    { $ne: [{ $ifNull: ['$scheduled_at', null] }, null] }
+                  ]
+                },
+                1,
+                0
+              ]
+            }
+          },
           processing: { $sum: { $cond: [{ $eq: ['$status', 'processing'] }, 1, 0] } },
           delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } },
           failed: { $sum: { $cond: [{ $eq: ['$status', 'failed'] }, 1, 0] } }
@@ -43,6 +57,7 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       ? {
         total: statusStats[0].total,
         pending: statusStats[0].pending,
+        scheduled: statusStats[0].scheduled ?? 0,
         processing: statusStats[0].processing,
         delivered: statusStats[0].delivered,
         failed: statusStats[0].failed,
@@ -51,6 +66,7 @@ export const getDashboardStats = async (req: Request, res: Response): Promise<vo
       : {
         total: 0,
         pending: 0,
+        scheduled: 0,
         processing: 0,
         delivered: 0,
         failed: 0,

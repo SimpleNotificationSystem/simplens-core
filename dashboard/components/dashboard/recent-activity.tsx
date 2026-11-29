@@ -82,7 +82,7 @@ export function RecentActivity() {
                                         {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
                                     </span>
                                 </div>
-                                <StatusBadge status={notification.status} />
+                                <StatusBadge status={notification.status} scheduledAt={notification.scheduled_at} />
                             </Link>
                         ))
                     )}
