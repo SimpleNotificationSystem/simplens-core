@@ -425,6 +425,10 @@ export interface ChannelRoutingDto {
 export interface OperationalSettings {
   api: {
     max_batch_req_limit: number;
+    rate_limit_enabled: boolean;
+    rate_limit_window_ms: number;
+    rate_limit_max: number;
+    rate_limit_auth_max: number;
   };
   worker: {
     outbox_poll_interval_ms: number;

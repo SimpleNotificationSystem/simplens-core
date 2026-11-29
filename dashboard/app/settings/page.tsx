@@ -758,6 +758,96 @@ export default function SettingsPage() {
                                         </div>
                                     </div>
                                 </div>
+
+                                <div className="pt-4 border-t border-border/60 space-y-4">
+                                    <div>
+                                        <h4 className="text-xs font-semibold">API Rate Limiting (DDoS Protection)</h4>
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Redis-backed IP rate limits applied before JSON parsing and authentication.
+                                        </p>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                                        <div className="flex flex-col justify-between p-3 rounded-lg border border-border/60 bg-muted/20">
+                                            <div className="space-y-0.5">
+                                                <Label className="text-xs font-medium">Rate Limiting</Label>
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    Enforce Redis IP limits
+                                                </p>
+                                            </div>
+                                            <div className="pt-2">
+                                                <Switch
+                                                    checked={settings.api.rate_limit_enabled}
+                                                    onCheckedChange={(val) =>
+                                                        updateGroupField("api", "rate_limit_enabled", val)
+                                                    }
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">General Window (ms)</Label>
+                                            <Input
+                                                type="number"
+                                                min={5000}
+                                                max={3600000}
+                                                value={settings.api.rate_limit_window_ms}
+                                                onChange={(e) =>
+                                                    updateGroupField(
+                                                        "api",
+                                                        "rate_limit_window_ms",
+                                                        parseInt(e.target.value) || 0
+                                                    )
+                                                }
+                                                className="h-9 font-mono text-xs"
+                                            />
+                                            <span className="text-[10px] text-muted-foreground">
+                                                5,000–3,600,000 ms (default 60,000)
+                                            </span>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">General Max Requests</Label>
+                                            <Input
+                                                type="number"
+                                                min={10}
+                                                max={100000}
+                                                value={settings.api.rate_limit_max}
+                                                onChange={(e) =>
+                                                    updateGroupField(
+                                                        "api",
+                                                        "rate_limit_max",
+                                                        parseInt(e.target.value) || 0
+                                                    )
+                                                }
+                                                className="h-9 font-mono text-xs"
+                                            />
+                                            <span className="text-[10px] text-muted-foreground">
+                                                10–100,000 req/window per IP (default 300)
+                                            </span>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">Auth Max Attempts</Label>
+                                            <Input
+                                                type="number"
+                                                min={3}
+                                                max={1000}
+                                                value={settings.api.rate_limit_auth_max}
+                                                onChange={(e) =>
+                                                    updateGroupField(
+                                                        "api",
+                                                        "rate_limit_auth_max",
+                                                        parseInt(e.target.value) || 0
+                                                    )
+                                                }
+                                                className="h-9 font-mono text-xs"
+                                            />
+                                            <span className="text-[10px] text-muted-foreground">
+                                                3–1,000 req/15 min per IP (default 10)
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
                             </CardContent>
                         </Card>
 

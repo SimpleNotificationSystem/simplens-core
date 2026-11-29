@@ -23,6 +23,10 @@ export const CONFIG_SYNC_CHANNEL = 'simplens:system:config:sync';
 export const SYSTEM_DEFAULT_OPERATIONAL_SETTINGS: OperationalSettings = {
   api: {
     max_batch_req_limit: 1000,
+    rate_limit_enabled: true,
+    rate_limit_window_ms: 60000,
+    rate_limit_max: 300,
+    rate_limit_auth_max: 10,
   },
   worker: {
     outbox_poll_interval_ms: 5000,

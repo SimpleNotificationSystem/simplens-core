@@ -863,3 +863,13 @@ export interface SafeHttpResponse {
   status: number;
   statusText: string;
 }
+
+// ============================================================================
+// API RATE LIMITER TYPES
+// ============================================================================
+
+export interface RedisRateLimitStoreOptions {
+  prefix: string;
+  getWindowMs: () => number;
+  logIntervalMs?: number;
+}

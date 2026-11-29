@@ -1082,6 +1082,10 @@ export const attachmentSettingsSchema = z.object({
 export const operationalSettingsSchema = z.object({
   api: z.object({
     max_batch_req_limit: z.number().int().min(10).max(10000).default(1000),
+    rate_limit_enabled: z.boolean().default(true),
+    rate_limit_window_ms: z.number().int().min(5000).max(3600000).default(60000),
+    rate_limit_max: z.number().int().min(10).max(100000).default(300),
+    rate_limit_auth_max: z.number().int().min(3).max(1000).default(10),
   }),
   worker: z.object({
     outbox_poll_interval_ms: z.number().int().min(500).max(60000).default(5000),

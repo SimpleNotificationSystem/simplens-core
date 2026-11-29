@@ -30,6 +30,7 @@ import { disconnectRedis } from '@src/config/redis.config.js';
 import { createHealthProbeServer } from '@src/utils/k8s-health-probe.js';
 import type { HealthProbeServer } from '@src/types/types.js';
 import { auth_middleware } from './middlewares/auth.middleware.js';
+import { generalRateLimiter, authRateLimiter } from './middlewares/rate-limit.middleware.js';
 import { createCorsDelegate } from './utils/cors.utils.js';
 import { ApiKeyUsageAggregator } from './utils/api-key-cache.js';
 import http from 'http';
@@ -59,9 +60,7 @@ const app = express();
 let isShuttingDown = false;
 let probeServer: HealthProbeServer | null = null;
 
-//implement rate limiter with REDIS later
-
-app.use(express.json({ limit: '1mb' }));
+app.set('trust proxy', env.TRUST_PROXY);
 
 app.use(helmet());
 
@@ -75,6 +74,11 @@ if (!(BASE_PATH.length > 0 && BASE_PATH.startsWith("/"))) {
 if (BASE_PATH.endsWith("/")) {
     BASE_PATH = BASE_PATH.slice(0, BASE_PATH.length - 1);
 }
+
+// Enforce Redis-backed IP rate limiting before JSON parsing and authentication
+app.use(`${BASE_PATH}/api`, generalRateLimiter);
+
+app.use(express.json({ limit: '1mb' }));
 
 app.get(`${BASE_PATH}/api`, (req: Request, res: Response) => {
     res.json({
@@ -99,6 +103,9 @@ app.use(`${BASE_PATH}/api/file`, auth_middleware, file_router);
 app.use(`${BASE_PATH}/api/templates`, auth_middleware, notification_templates_router);
 app.use(`${BASE_PATH}/api/settings`, auth_middleware, settings_router);
 app.use(`${BASE_PATH}/api/keys`, auth_middleware, api_keys_router);
+app.post(`${BASE_PATH}/api/auth/login`, authRateLimiter);
+app.post(`${BASE_PATH}/api/auth/setup`, authRateLimiter);
+app.post(`${BASE_PATH}/api/auth/signup`, authRateLimiter);
 app.use(`${BASE_PATH}/api/auth`, admin_auth_router);
 app.use(`${BASE_PATH}/api/webhook`, webhook_router);
 

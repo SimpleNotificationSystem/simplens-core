@@ -49,6 +49,25 @@ export function validateJwtSecret(customSecret?: string): string {
     return secret;
 }
 
+/**
+ * Parses TRUST_PROXY environment variable for Express `app.set('trust proxy', ...)`.
+ * Numeric strings (e.g. '1') are converted to numbers so Express interprets them
+ * as hop counts rather than IP/subnet names.
+ * Rejects 'true' because permissive trust proxy allows X-Forwarded-For spoofing
+ * and triggers express-rate-limit's ERR_ERL_PERMISSIVE_TRUST_PROXY error.
+ */
+export function parseTrustProxy(raw?: string): boolean | number | string {
+    const trimmed = raw?.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'false') return false;
+    if (trimmed.toLowerCase() === 'true') {
+        throw new Error(
+            "FATAL: TRUST_PROXY=true is permissive and unsupported. Configure an explicit hop count (e.g. 1) or trusted proxy CIDR/preset (e.g. loopback)."
+        );
+    }
+    if (/^\d+$/.test(trimmed)) return parseInt(trimmed, 10);
+    return trimmed;
+}
+
 export const env = {
     // ========================================================================
     // 1. BOOTSTRAP ENVIRONMENT VARIABLES (from .env / process.env)
@@ -91,6 +110,11 @@ export const env = {
         return parseCorsAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS);
     },
 
+    // Reverse Proxy Trust Setting (false, hop count integer, or trusted subnet/CIDR/preset)
+    get TRUST_PROXY(): boolean | number | string {
+        return parseTrustProxy(process.env.TRUST_PROXY);
+    },
+
     // ========================================================================
     // 2. DYNAMIC OPERATIONAL VARIABLES (Delegated to DynamicConfigService)
     // These reflect live in-memory MongoDB configuration with zero-restart updates.
@@ -99,6 +123,18 @@ export const env = {
     // API
     get MAX_BATCH_REQ_LIMIT(): number {
         return dynamicConfig?.get?.('api')?.max_batch_req_limit ?? 1000;
+    },
+    get RATE_LIMIT_ENABLED(): boolean {
+        return dynamicConfig?.get?.('api')?.rate_limit_enabled ?? true;
+    },
+    get RATE_LIMIT_WINDOW_MS(): number {
+        return dynamicConfig?.get?.('api')?.rate_limit_window_ms ?? 60000;
+    },
+    get RATE_LIMIT_MAX(): number {
+        return dynamicConfig?.get?.('api')?.rate_limit_max ?? 300;
+    },
+    get RATE_LIMIT_AUTH_MAX(): number {
+        return dynamicConfig?.get?.('api')?.rate_limit_auth_max ?? 10;
     },
 
     // Background Worker
