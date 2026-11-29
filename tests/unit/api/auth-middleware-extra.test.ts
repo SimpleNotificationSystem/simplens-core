@@ -59,7 +59,7 @@ describe('auth_middleware Extra Branches', () => {
         expect(mockFindOne).toHaveBeenCalledTimes(1);
     });
 
-    it('returns 500 when handleDynamicApiKey encounters DB error and when cookie decoding fails', async () => {
+    it('returns 500 when handleDynamicApiKey encounters DB error and 401 when cookie decoding fails', async () => {
         mockFindOne.mockRejectedValueOnce(new Error('db down'));
         const req1 = { headers: { authorization: 'Bearer sns_live_errkey' } } as unknown as Request;
         const res1 = createRes();
@@ -69,6 +69,7 @@ describe('auth_middleware Extra Branches', () => {
         const req2 = { headers: { cookie: 'simplens_session=%E0%A4%A' } } as unknown as Request;
         const res2 = createRes();
         await auth_middleware(req2, res2, vi.fn() as NextFunction);
-        expect(res2.status).toHaveBeenCalledWith(500);
+        expect(res2.status).toHaveBeenCalledWith(401);
+        expect(res2.json).toHaveBeenCalledWith({ message: 'Invalid API KEY' });
     });
 });
