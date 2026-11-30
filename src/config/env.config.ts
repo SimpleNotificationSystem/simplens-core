@@ -10,6 +10,18 @@ const WORKER_ID = process.env.WORKER_ID || `worker-${randomUUID().slice(0, 8)}`;
 export const INSECURE_JWT_SECRET_FALLBACK = "simplens-default-jwt-secret-key-change-in-production";
 
 /**
+ * Parses a comma-separated list of allowed CORS origins.
+ * Wildcards ('*') are excluded because credentialed CORS must never use a wildcard.
+ */
+export function parseCorsAllowedOrigins(raw?: string): string[] {
+    if (!raw) return [];
+    return raw
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter((origin) => origin.length > 0 && origin !== '*');
+}
+
+/**
  * Validates that JWT_SECRET is explicitly configured and cryptographically strong.
  * Throws a fatal error if missing, set to insecure default, or too short.
  */
@@ -35,6 +47,25 @@ export function validateJwtSecret(customSecret?: string): string {
     }
 
     return secret;
+}
+
+/**
+ * Parses TRUST_PROXY environment variable for Express `app.set('trust proxy', ...)`.
+ * Numeric strings (e.g. '1') are converted to numbers so Express interprets them
+ * as hop counts rather than IP/subnet names.
+ * Rejects 'true' because permissive trust proxy allows X-Forwarded-For spoofing
+ * and triggers express-rate-limit's ERR_ERL_PERMISSIVE_TRUST_PROXY error.
+ */
+export function parseTrustProxy(raw?: string): boolean | number | string {
+    const trimmed = raw?.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'false') return false;
+    if (trimmed.toLowerCase() === 'true') {
+        throw new Error(
+            "FATAL: TRUST_PROXY=true is permissive and unsupported. Configure an explicit hop count (e.g. 1) or trusted proxy CIDR/preset (e.g. loopback)."
+        );
+    }
+    if (/^\d+$/.test(trimmed)) return parseInt(trimmed, 10);
+    return trimmed;
 }
 
 export const env = {
@@ -74,6 +105,16 @@ export const env = {
     // Application Base Path
     BASE_PATH: <string>process.env.BASE_PATH || "",
 
+    // CORS Allowed Origins (comma-separated; empty blocks all cross-origin browser requests)
+    get CORS_ALLOWED_ORIGINS(): string[] {
+        return parseCorsAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS);
+    },
+
+    // Reverse Proxy Trust Setting (false, hop count integer, or trusted subnet/CIDR/preset)
+    get TRUST_PROXY(): boolean | number | string {
+        return parseTrustProxy(process.env.TRUST_PROXY);
+    },
+
     // ========================================================================
     // 2. DYNAMIC OPERATIONAL VARIABLES (Delegated to DynamicConfigService)
     // These reflect live in-memory MongoDB configuration with zero-restart updates.
@@ -82,6 +123,18 @@ export const env = {
     // API
     get MAX_BATCH_REQ_LIMIT(): number {
         return dynamicConfig?.get?.('api')?.max_batch_req_limit ?? 1000;
+    },
+    get RATE_LIMIT_ENABLED(): boolean {
+        return dynamicConfig?.get?.('api')?.rate_limit_enabled ?? true;
+    },
+    get RATE_LIMIT_WINDOW_MS(): number {
+        return dynamicConfig?.get?.('api')?.rate_limit_window_ms ?? 60000;
+    },
+    get RATE_LIMIT_MAX(): number {
+        return dynamicConfig?.get?.('api')?.rate_limit_max ?? 300;
+    },
+    get RATE_LIMIT_AUTH_MAX(): number {
+        return dynamicConfig?.get?.('api')?.rate_limit_auth_max ?? 10;
     },
 
     // Background Worker
@@ -155,5 +208,21 @@ export const env = {
     },
     get LOG_TO_FILE(): boolean {
         return dynamicConfig?.get?.('logging')?.log_to_file ?? (process.env.LOG_TO_FILE === 'true');
+    },
+
+    // File Attachments & Upload Limits
+    get CLEANUP_DELIVERED_ATTACHMENTS_RETENTION_MS(): number | null {
+        const val = dynamicConfig?.get?.('recovery')?.cleanup_delivered_attachments_retention_ms;
+        if (val === null || val === undefined || val === 0 || Number.isNaN(val)) {
+            return null;
+        }
+        return val;
+    },
+
+    get SIMPLENS_MAX_FILE_SIZE(): number {
+        return dynamicConfig?.get?.('attachment')?.max_file_size ?? 100 * 1024 * 1024;
+    },
+    get SIMPLENS_MAX_FILE_COUNT(): number {
+        return dynamicConfig?.get?.('attachment')?.max_file_count ?? 10;
     },
 };

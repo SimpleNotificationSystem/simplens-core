@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,13 @@ import { HtmlPreview } from "./html-preview";
 import { toast } from "sonner";
 import { Loader2, Send, RefreshCw, AlertCircle } from "lucide-react";
 import { DynamicField } from "./dynamic-field";
-import { PluginMetadata, ProviderMetadata, NotificationTemplateDetail, NotificationTemplateListItem } from "@/lib/types";
+import { FileAttachmentUpload } from "./file-attachment-upload";
+import { PluginMetadata, ProviderMetadata, NotificationTemplateDetail, NotificationTemplateListItem, StorageStatus } from "@/lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { pluginService, templateService, notificationService } from "@/lib/api-client";
-import { withBasePath } from "@/lib/utils";
+import { pluginService, templateService, notificationService, storageService } from "@/lib/api-client";
+import { withBasePath, showErrorToast, pruneEmptyValues, extractTemplateVariables } from "@/lib/utils";
 
 // Generate a UUIDv4
 function generateUUID(): string {
@@ -38,6 +40,7 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
     const [isFetchingPlugins, setIsFetchingPlugins] = useState(true);
     const [plugins, setPlugins] = useState<PluginMetadata | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
 
     // Selection
     const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
@@ -60,34 +63,6 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
     const [templateDetailsByChannel, setTemplateDetailsByChannel] = useState<Record<string, NotificationTemplateDetail | null>>({});
     const [templateVariablesByChannel, setTemplateVariablesByChannel] = useState<Record<string, Record<string, string>>>({});
     const [templateVariableNamesByChannel, setTemplateVariableNamesByChannel] = useState<Record<string, string[]>>({});
-
-    const extractTemplateVariables = (input: unknown): string[] => {
-        const variables = new Set<string>();
-        const regex = /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g;
-
-        const visit = (value: unknown) => {
-            if (typeof value === "string") {
-                for (const match of value.matchAll(regex)) {
-                    if (match[1]) {
-                        variables.add(match[1]);
-                    }
-                }
-                return;
-            }
-
-            if (Array.isArray(value)) {
-                value.forEach(visit);
-                return;
-            }
-
-            if (value && typeof value === "object") {
-                Object.values(value).forEach(visit);
-            }
-        };
-
-        visit(input);
-        return Array.from(variables).sort((left, right) => left.localeCompare(right));
-    };
 
     const getTemplatePreviewHtml = (content: Record<string, unknown> | undefined): string => {
         if (!content) return "";
@@ -129,6 +104,10 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
         };
 
         fetchPlugins();
+
+        storageService.getStatus()
+            .then((res) => setStorageStatus(res))
+            .catch((err) => console.error("Error fetching storage status:", err));
     }, []);
 
     // Initialize provider selection when channels change
@@ -324,7 +303,7 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
                 request_id: requestId,
                 client_id: clientId,
                 channel: selectedChannels,
-                recipient: { ...recipientData },
+                recipient: (pruneEmptyValues(recipientData) || {}) as Record<string, unknown>,
                 webhook_url: typeof window !== "undefined"
                     ? `${window.location.origin}${withBasePath("/api/webhook")}`
                     : "http://localhost:3000/api/webhook",
@@ -369,15 +348,20 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
                 }
             }
 
-            const manualChannels = selectedChannels.filter(
-                (channel) => (contentModeByChannel[channel] || "content") === "content"
-            );
-            if (manualChannels.length > 0) {
-                payload.content = {};
-                manualChannels.forEach((channel) => {
-                    const channelContent = contentData[channel] || {};
-                    payload.content[channel] = channelContent;
-                });
+            payload.content = {};
+            selectedChannels.forEach((channel) => {
+                const isTemplate = (contentModeByChannel[channel] || "content") === "template";
+                if (!isTemplate) {
+                    payload.content[channel] = (pruneEmptyValues(contentData[channel]) || {}) as Record<string, unknown>;
+                } else if (contentData[channel]?.attachments?.length) {
+                    payload.content[channel] = {
+                        attachments: contentData[channel].attachments,
+                    };
+                }
+            });
+
+            if (Object.keys(payload.content).length === 0) {
+                delete payload.content;
             }
 
             if (scheduledDate) {
@@ -398,7 +382,7 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
 
             await notificationService.send(payload);
 
-            toast.success("Notification sent successfully!");
+            toast.success("Notification queued successfully!");
             onSuccess?.();
 
             // Reset form
@@ -409,7 +393,7 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
             setSelectedTemplatesByChannel({});
             setTemplateVariablesByChannel({});
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Failed to send notification");
+            showErrorToast(error, "Failed to queue notification");
         } finally {
             setIsLoading(false);
         }
@@ -531,7 +515,7 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
                         </div>
 
                         {/* Dynamic Recipient Fields */}
-                        <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-4">
                             {selectedChannels.flatMap(channel => {
                                 const provider = getActiveProvider(channel);
                                 if (!provider) return [];
@@ -668,24 +652,69 @@ export function SingleNotificationForm({ onSuccess }: SingleNotificationFormProp
                                         )}
                                     </div>
                                 ) : (
-                                    provider.contentFields.map((field) => (
-                                        <div key={field.name} className="space-y-2">
-                                            <DynamicField
-                                                field={field}
-                                                value={contentData[channel]?.[field.name]}
-                                                onChange={(val) => updateContentData(channel, field.name, val)}
-                                            />
+                                    <>
+                                        {provider.contentFields
+                                            .filter((field) => field.name !== "attachments" && field.type !== "attachment")
+                                            .map((field) => (
+                                                <div key={field.name} className="space-y-2">
+                                                    <DynamicField
+                                                        field={field}
+                                                        value={contentData[channel]?.[field.name]}
+                                                        onChange={(val) => updateContentData(channel, field.name, val)}
+                                                    />
 
-                                            {(field.name === "message" || field.name === "body") &&
-                                                contentData[channel]?.[field.name] && (
-                                                    <div className="mt-2">
-                                                        <Label className="text-xs text-muted-foreground mb-1 block">Preview</Label>
-                                                        <HtmlPreview html={contentData[channel]?.[field.name]} />
-                                                    </div>
-                                                )}
-                                        </div>
-                                    ))
+                                                    {(field.name === "message" || field.name === "body") &&
+                                                        contentData[channel]?.[field.name] && (
+                                                            <div className="mt-2">
+                                                                <Label className="text-xs text-muted-foreground mb-1 block">Preview</Label>
+                                                                <HtmlPreview html={contentData[channel]?.[field.name]} />
+                                                            </div>
+                                                        )}
+                                                </div>
+                                            ))}
+                                    </>
                                 )}
+
+                                {(() => {
+                                    const attachmentField = provider.contentFields.find(
+                                        (f) => f.name === "attachments" || f.type === "attachment"
+                                    );
+                                    if (!attachmentField) {
+                                        return null;
+                                    }
+                                    if (attachmentField.attachmentConfig?.enabled === false) {
+                                        return (
+                                            <Alert className="mt-3 border-amber-500/50 bg-amber-500/10 text-amber-500">
+                                                <AlertCircle className="h-4 w-4" />
+                                                <AlertTitle>File Attachments Disabled</AlertTitle>
+                                                <AlertDescription className="text-xs">
+                                                    File attachments are disabled for provider &apos;{selectedProviders[channel] || provider.id}&apos;.
+                                                </AlertDescription>
+                                            </Alert>
+                                        );
+                                    }
+                                    return storageStatus?.hasActiveProvider ? (
+                                        <FileAttachmentUpload
+                                            channel={channel}
+                                            providerId={selectedProviders[channel] || provider.id}
+                                            attachments={contentData[channel]?.attachments || []}
+                                            onChange={(atts) => updateContentData(channel, "attachments", atts)}
+                                            config={attachmentField.attachmentConfig}
+                                        />
+                                    ) : (
+                                        <Alert className="mt-3 border-amber-500/50 bg-amber-500/10 text-amber-500">
+                                            <AlertCircle className="h-4 w-4" />
+                                            <AlertTitle>File Attachments</AlertTitle>
+                                            <AlertDescription className="text-xs">
+                                                This notification channel supports file attachments, but no storage provider is currently active. Enable at most one active storage provider in{" "}
+                                                <Link href="/storage" className="underline font-semibold hover:text-amber-400">
+                                                    Storage Management
+                                                </Link>{" "}
+                                                to attach files.
+                                            </AlertDescription>
+                                        </Alert>
+                                    );
+                                })()}
                             </CardContent>
                         </Card>
                     );

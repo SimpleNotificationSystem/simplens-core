@@ -72,6 +72,7 @@ export class TelegramChannel implements AdminChannelProvider {
             const response = await fetch(`https://api.telegram.org/bot${this.botToken}/sendMessage`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                redirect: 'error',
                 body: JSON.stringify({
                     chat_id: this.chatId,
                     text: fullText,

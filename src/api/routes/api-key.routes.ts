@@ -10,8 +10,11 @@ import {
     revokeApiKey,
     deleteApiKey,
 } from '../controllers/api-key.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 // GET /api/keys - List all keys
 router.get('/', listApiKeys);

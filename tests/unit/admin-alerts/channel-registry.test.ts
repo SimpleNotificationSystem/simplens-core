@@ -9,6 +9,7 @@ import {
     getChannelProvider,
     hasChannelProvider,
     getRegisteredChannelTypes,
+    getAdminChannelMetadata,
 } from '../../../src/admin-alerts/channel-registry.js';
 import type { AdminChannelProvider, ChannelResult, AlertMetadata } from '../../../src/admin-alerts/admin-channel.interface.js';
 
@@ -78,6 +79,24 @@ describe('Channel Registry', () => {
 
             expect(Array.isArray(types)).toBe(true);
             expect(types).toContain('discord');
+        });
+    });
+
+    describe('getAdminChannelMetadata', () => {
+        it('should collect metadata and skip providers that throw on empty config', () => {
+            registerChannelProvider('discord', () => ({
+                channelType: 'discord',
+                displayName: 'Discord',
+                getCredentialSchema: () => [{ name: 'webhook_url', label: 'Webhook', required: true, type: 'string' }],
+                send: async () => ({ success: true }),
+                testConnection: async () => ({ success: true }),
+            }));
+            registerChannelProvider('telegram', () => {
+                throw new Error('requires config');
+            });
+
+            const meta = getAdminChannelMetadata();
+            expect(meta.some((m) => m.channelType === 'discord' && m.displayName === 'Discord')).toBe(true);
         });
     });
 });

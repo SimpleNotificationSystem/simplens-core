@@ -9,6 +9,8 @@ import plugins_router from './routes/plugins.routes.js';
 import providers_router from './routes/providers.routes.js';
 import channel_routing_router from './routes/channel-routing.routes.js';
 import admin_channels_router from './routes/admin-channels.routes.js';
+import storage_router from './routes/storage.routes.js';
+import file_router from './routes/file.routes.js';
 import notification_templates_router from './routes/notification_templates.routes.js';
 import notifications_management_router from './routes/notifications-management.routes.js';
 import alerts_router from './routes/alerts.routes.js';
@@ -27,7 +29,9 @@ import { dynamicConfig } from '@src/config/dynamic-config.service.js';
 import { disconnectRedis } from '@src/config/redis.config.js';
 import { createHealthProbeServer } from '@src/utils/k8s-health-probe.js';
 import type { HealthProbeServer } from '@src/types/types.js';
-import { auth_middleware } from './middlewares/auth_middleware.js';
+import { auth_middleware } from './middlewares/auth.middleware.js';
+import { generalRateLimiter, authRateLimiter } from './middlewares/rate-limit.middleware.js';
+import { createCorsDelegate } from './utils/cors.utils.js';
 import { ApiKeyUsageAggregator } from './utils/api-key-cache.js';
 import http from 'http';
 import helmet from 'helmet';
@@ -49,20 +53,18 @@ import { AdminAlertService } from '@src/admin-alerts/admin-alert.service.js';
 import "@src/admin-alerts/channels/discord.channel.js";
 import "@src/admin-alerts/channels/telegram.channel.js";
 
+// Import storage provider files here for them to self-register
+import "@src/storage/providers/minio.storage.js";
+
 const app = express();
 let isShuttingDown = false;
 let probeServer: HealthProbeServer | null = null;
 
-//implement rate limiter with REDIS later
-
-app.use(express.json({ limit: '1mb' }));
+app.set('trust proxy', env.TRUST_PROXY);
 
 app.use(helmet());
 
-app.use(cors({
-    origin: true,
-    credentials: true,
-}));
+app.use(cors(createCorsDelegate(() => env.CORS_ALLOWED_ORIGINS)));
 
 // check whether the BASE_PATH is a valid one
 let BASE_PATH = env.BASE_PATH;
@@ -72,6 +74,11 @@ if (!(BASE_PATH.length > 0 && BASE_PATH.startsWith("/"))) {
 if (BASE_PATH.endsWith("/")) {
     BASE_PATH = BASE_PATH.slice(0, BASE_PATH.length - 1);
 }
+
+// Enforce Redis-backed IP rate limiting before JSON parsing and authentication
+app.use(`${BASE_PATH}/api`, generalRateLimiter);
+
+app.use(express.json({ limit: '1mb' }));
 
 app.get(`${BASE_PATH}/api`, (req: Request, res: Response) => {
     res.json({
@@ -91,9 +98,14 @@ app.use(`${BASE_PATH}/api/plugins`, auth_middleware, plugins_router);
 app.use(`${BASE_PATH}/api/providers`, auth_middleware, providers_router);
 app.use(`${BASE_PATH}/api/channels/routing`, auth_middleware, channel_routing_router);
 app.use(`${BASE_PATH}/api/admin-channels`, auth_middleware, admin_channels_router);
+app.use(`${BASE_PATH}/api/storage`, auth_middleware, storage_router);
+app.use(`${BASE_PATH}/api/file`, auth_middleware, file_router);
 app.use(`${BASE_PATH}/api/templates`, auth_middleware, notification_templates_router);
 app.use(`${BASE_PATH}/api/settings`, auth_middleware, settings_router);
 app.use(`${BASE_PATH}/api/keys`, auth_middleware, api_keys_router);
+app.post(`${BASE_PATH}/api/auth/login`, authRateLimiter);
+app.post(`${BASE_PATH}/api/auth/setup`, authRateLimiter);
+app.post(`${BASE_PATH}/api/auth/signup`, authRateLimiter);
 app.use(`${BASE_PATH}/api/auth`, admin_auth_router);
 app.use(`${BASE_PATH}/api/webhook`, webhook_router);
 

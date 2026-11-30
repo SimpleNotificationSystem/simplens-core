@@ -23,6 +23,10 @@ export const CONFIG_SYNC_CHANNEL = 'simplens:system:config:sync';
 export const SYSTEM_DEFAULT_OPERATIONAL_SETTINGS: OperationalSettings = {
   api: {
     max_batch_req_limit: 1000,
+    rate_limit_enabled: true,
+    rate_limit_window_ms: 60000,
+    rate_limit_max: 300,
+    rate_limit_auth_max: 10,
   },
   worker: {
     outbox_poll_interval_ms: 5000,
@@ -50,10 +54,15 @@ export const SYSTEM_DEFAULT_OPERATIONAL_SETTINGS: OperationalSettings = {
     recovery_claim_timeout_ms: 60000,
     cleanup_resolved_alerts_retention_ms: 86400000,
     cleanup_processed_status_outbox_retention_ms: 86400000,
+    cleanup_delivered_attachments_retention_ms: 86400000,
   },
   logging: {
     log_level: 'info',
     log_to_file: true,
+  },
+  attachment: {
+    max_file_size: 100 * 1024 * 1024,
+    max_file_count: 10,
   },
 };
 
@@ -139,6 +148,7 @@ export class DynamicConfigService extends EventEmitter {
       delayed: { ...this.settings.delayed, ...(newSettings.delayed || {}) },
       recovery: { ...this.settings.recovery, ...(newSettings.recovery || {}) },
       logging: { ...this.settings.logging, ...(newSettings.logging || {}) },
+      attachment: { ...this.settings.attachment, ...(newSettings.attachment || {}) },
     };
 
     const validated = operationalSettingsSchema.parse(merged);

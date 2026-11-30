@@ -1,155 +1,72 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import axios from 'axios';
+import { describe, it, expect, afterEach } from 'vitest';
+import http from 'http';
 import { runHealthChecks, createHealthProbeServer } from '@src/utils/k8s-health-probe.js';
-import type { HealthProbeCheck, HealthProbeServer } from '@src/types/types.js';
 
-describe('k8s-health-probe utility', () => {
-    describe('runHealthChecks', () => {
-        it('should return ok: true when all checks pass', async () => {
-            const checks: HealthProbeCheck[] = [
-                { name: 'db', check: () => true },
-                { name: 'cache', check: async () => true },
-            ];
-
-            const result = await runHealthChecks(checks);
-            expect(result.ok).toBe(true);
-            expect(result.results).toEqual({
-                db: true,
-                cache: true,
+function httpGet(port: number, path: string): Promise<{ status: number; body: Record<string, unknown> }> {
+    return new Promise((resolve, reject) => {
+        http.get(`http://127.0.0.1:${port}${path}`, (res) => {
+            let data = '';
+            res.on('data', (chunk) => { data += chunk; });
+            res.on('end', () => {
+                resolve({ status: res.statusCode || 0, body: JSON.parse(data) });
             });
-        });
+        }).on('error', reject);
+    });
+}
 
-        it('should return ok: false when one check fails', async () => {
-            const checks: HealthProbeCheck[] = [
-                { name: 'db', check: () => true },
-                { name: 'cache', check: () => false },
-            ];
-
-            const result = await runHealthChecks(checks);
-            expect(result.ok).toBe(false);
-            expect(result.results).toEqual({
-                db: true,
-                cache: false,
-            });
-        });
-
-        it('should handle thrown errors gracefully and mark check false', async () => {
-            const checks: HealthProbeCheck[] = [
-                { name: 'db', check: () => true },
-                {
-                    name: 'cache',
-                    check: () => {
-                        throw new Error('Connection refused');
-                    },
-                },
-            ];
-
-            const result = await runHealthChecks(checks);
-            expect(result.ok).toBe(false);
-            expect(result.results).toEqual({
-                db: true,
-                cache: false,
-            });
-        });
-
-        it('should handle empty checks gracefully', async () => {
-            const result = await runHealthChecks([]);
-            expect(result.ok).toBe(true);
-            expect(result.results).toEqual({});
-        });
+describe('k8s-health-probe', () => {
+    afterEach(() => {
+        delete process.env.ENABLE_HEALTH_PROBE;
     });
 
-    describe('createHealthProbeServer', () => {
-        let probeServer: HealthProbeServer | null = null;
-        const testPort = 18991;
+    it('runHealthChecks evaluates passing, failing, and throwing checks', async () => {
+        const res = await runHealthChecks([
+            { name: 'ok', check: () => true },
+            { name: 'fail', check: () => false },
+            { name: 'throw', check: () => { throw new Error('boom'); } },
+        ]);
 
-        afterEach(async () => {
-            if (probeServer) {
-                await probeServer.stop();
-                probeServer = null;
-            }
+        expect(res.ok).toBe(false);
+        expect(res.results).toEqual({ ok: true, fail: false, throw: false });
+    });
+
+    it('createHealthProbeServer serves /healthz, /readyz, 404, handles ENABLE_HEALTH_PROBE=false and EADDRINUSE', async () => {
+        process.env.ENABLE_HEALTH_PROBE = 'false';
+        const disabled = createHealthProbeServer({ serviceName: 'disabled', port: 19901 });
+        await disabled.start();
+        await disabled.stop();
+        delete process.env.ENABLE_HEALTH_PROBE;
+
+        let ready = true;
+        const probe = createHealthProbeServer({
+            serviceName: 'test-svc',
+            port: 19902,
+            livenessChecks: [{ name: 'proc', check: () => true }],
+            readinessChecks: [{ name: 'db', check: () => ready }],
         });
 
-        it('should respond to /healthz and /readyz correctly when healthy', async () => {
-            const port = 18991;
-            probeServer = createHealthProbeServer({
-                port,
-                serviceName: 'test-service',
-                livenessChecks: [{ name: 'process', check: () => true }],
-                readinessChecks: [{ name: 'db', check: () => true }],
-            });
-            await probeServer.start();
+        await probe.start();
 
-            const healthzRes = await axios.get(`http://127.0.0.1:${port}/healthz`);
-            expect(healthzRes.status).toBe(200);
-            expect(healthzRes.data).toEqual(
-                expect.objectContaining({
-                    service: 'test-service',
-                    status: 'healthy',
-                    checks: { process: true },
-                })
-            );
+        const live = await httpGet(19902, '/healthz');
+        expect(live.status).toBe(200);
+        expect(live.body.status).toBe('healthy');
 
-            const readyzRes = await axios.get(`http://127.0.0.1:${port}/readyz`);
-            expect(readyzRes.status).toBe(200);
-            expect(readyzRes.data).toEqual(
-                expect.objectContaining({
-                    service: 'test-service',
-                    status: 'ready',
-                    checks: { db: true },
-                })
-            );
-        });
+        const r1 = await httpGet(19902, '/readyz');
+        expect(r1.status).toBe(200);
+        expect(r1.body.status).toBe('ready');
 
-        it('should return 503 on /readyz when a readiness check fails', async () => {
-            const port = 18992;
-            probeServer = createHealthProbeServer({
-                port,
-                serviceName: 'test-service',
-                readinessChecks: [
-                    { name: 'db', check: () => true },
-                    { name: 'redis', check: () => false },
-                ],
-            });
-            await probeServer.start();
+        ready = false;
+        const r2 = await httpGet(19902, '/readyz');
+        expect(r2.status).toBe(503);
+        expect(r2.body.status).toBe('not_ready');
 
-            try {
-                await axios.get(`http://127.0.0.1:${port}/readyz`);
-                expect.unreachable('Should have thrown HTTP 503');
-            } catch (err: unknown) {
-                if (axios.isAxiosError(err)) {
-                    expect(err.response?.status).toBe(503);
-                    expect(err.response?.data).toEqual(
-                        expect.objectContaining({
-                            service: 'test-service',
-                            status: 'not_ready',
-                            checks: { db: true, redis: false },
-                        })
-                    );
-                } else {
-                    throw err;
-                }
-            }
-        });
+        const notFound = await httpGet(19902, '/unknown');
+        expect(notFound.status).toBe(404);
 
-        it('should return 404 for unknown endpoints', async () => {
-            const port = 18993;
-            probeServer = createHealthProbeServer({
-                port,
-                serviceName: 'test-service',
-            });
-            await probeServer.start();
+        // Starting another server on same port hits EADDRINUSE and resolves cleanly
+        const duplicate = createHealthProbeServer({ serviceName: 'dup', port: 19902 });
+        await expect(duplicate.start()).resolves.toBeUndefined();
 
-            try {
-                await axios.get(`http://127.0.0.1:${port}/unknown`);
-                expect.unreachable('Should have thrown HTTP 404');
-            } catch (err: unknown) {
-                if (axios.isAxiosError(err)) {
-                    expect(err.response?.status).toBe(404);
-                } else {
-                    throw err;
-                }
-            }
-        });
+        await probe.stop();
     });
 });

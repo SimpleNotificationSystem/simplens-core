@@ -3,6 +3,7 @@ import { kafka } from "@src/config/kafka.config.js";
 import { CORE_TOPICS, NOTIFICATION_STATUS, NOTIFICATION_STATUS_SF, type KafkaConsumerState, type notification_status_topic, type StatusProcessResult, type WebhookPayload } from "@src/types/types.js";
 import { safeValidateNotificationStatusTopic } from "@src/types/schemas.js";
 import notification_model from "@src/database/models/notification.models.js";
+import { safePostJson } from "@src/utils/safe-http-client.js";
 import { consumerLogger as logger } from "@src/workers/utils/logger.js";
 
 const CONSUMER_GROUP_ID = "notification-status-group";
@@ -53,19 +54,8 @@ const sendWebhookCallback = (
 ): void => {
     logger.info(`Sending webhook to ${webhookUrl} for ${notificationId}`);
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
-
-    fetch(webhookUrl, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal
-    })
+    safePostJson(webhookUrl, payload, { timeoutMs: WEBHOOK_TIMEOUT_MS })
         .then(response => {
-            clearTimeout(timeoutId);
             if (response.ok) {
                 logger.success(`Webhook delivered for ${notificationId}`);
             } else {
@@ -73,11 +63,16 @@ const sendWebhookCallback = (
             }
         })
         .catch(err => {
-            clearTimeout(timeoutId);
             const errorMessage = err instanceof Error ? err.message : String(err);
             const errorName = err instanceof Error ? err.name : 'Unknown';
+            const errorCode = (err as { code?: string })?.code;
 
-            if (err instanceof Error && err.name === 'AbortError') {
+            if (
+                errorName === 'AbortError' ||
+                errorCode === 'ECONNABORTED' ||
+                errorCode === 'ERR_CANCELED' ||
+                errorCode === 'ETIMEDOUT'
+            ) {
                 logger.error(`Webhook timeout after ${WEBHOOK_TIMEOUT_MS}ms for ${notificationId}`);
             } else {
                 logger.error(`Webhook error for ${notificationId}: ${errorName} - ${errorMessage}`);

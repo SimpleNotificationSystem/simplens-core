@@ -5,8 +5,11 @@ import {
   resolveAlert,
   bulkResolveAlerts
 } from '../controllers/alerts.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 // GET /api/alerts - List all unresolved alerts (paginated, type-filtered)
 router.get('/', listAlerts);

@@ -91,6 +91,7 @@ export interface SimpleNSProvider<TNotification extends BaseNotification = BaseN
     getRecipientSchema(): z.ZodObject<Record<string, z.ZodTypeAny>>;
     getContentSchema(): z.ZodObject<Record<string, z.ZodTypeAny>>;
     getRateLimitConfig(): RateLimitConfig;
+    getFileAttachmentConfig?(): FileAttachmentConfig | undefined;
 
     initialize(config: ProviderConfig): Promise<void>;
     healthCheck(): Promise<boolean>;
@@ -156,11 +157,20 @@ import {
     createApiKeySchema,
     apiKeyResponseSchema,
     createApiKeyResponseSchema,
+    fileAttachmentConfigSchema,
+    fileAttachmentItemSchema,
+    fileAttachmentArraySchema,
+    storageProviderCreateSchema,
+    storageProviderUpdateSchema,
+    minioStorageConfigSchema,
+    editFailedNotificationSchema,
 } from "./schemas.js";
 
 // ============================================================================
 // TYPE EXPORTS
 // ============================================================================
+
+export type EditFailedNotificationRequest = z.infer<typeof editFailedNotificationSchema>;
 
 export type delayed_notification_topic = z.infer<typeof delayedNotificationTopicSchema>;
 
@@ -220,6 +230,9 @@ export type notification_template = z.infer<typeof notificationTemplateSchema>;
 // ============================================================================
 
 export type encrypted_credentials = z.infer<typeof encryptedCredentialsSchema>;
+export type file_attachment_config = z.infer<typeof fileAttachmentConfigSchema>;
+export type file_attachment_item = z.infer<typeof fileAttachmentItemSchema>;
+export type file_attachment_array = z.infer<typeof fileAttachmentArraySchema>;
 export type provider_manifest = z.infer<typeof providerManifestSchema>;
 export type plugin_document = z.infer<typeof pluginSchema>;
 export type provider_document = z.infer<typeof providerSchema>;
@@ -295,6 +308,7 @@ export interface RegisteredProvider {
     provider: SimpleNSProvider;
     id: string;
     priority: number;
+    options?: ProviderOptions;
 }
 
 export interface ChannelConfig {
@@ -302,11 +316,50 @@ export interface ChannelConfig {
     fallback?: string | string[];
 }
 
+export interface FileAttachmentConfig {
+    enabled?: boolean;
+    maxFileSize?: number;
+    maxCount?: number;
+    allowedMimeTypes?: string[];
+}
+
+export interface FileAttachmentItem {
+    id: string;
+    filename: string;
+    mime_type: string;
+    size: number;
+    hash: string;
+    url?: string;
+    metadata?: Record<string, unknown>;
+    buffer?: Buffer;
+    stream?: NodeJS.ReadableStream | Buffer;
+}
+
+export type FieldType =
+    | 'string'
+    | 'email'
+    | 'phone'
+    | 'url'
+    | 'text'
+    | 'number'
+    | 'boolean'
+    | 'enum'
+    | 'array'
+    | 'object'
+    | 'attachment'
+    | 'date';
+
 export interface FieldDefinition {
     name: string;
-    type: 'string' | 'email' | 'phone' | 'text' | 'number' | 'boolean';
+    type: FieldType;
     required: boolean;
     description?: string;
+    defaultValue?: unknown;
+    enumValues?: string[];
+    itemType?: FieldType;
+    itemFields?: FieldDefinition[];
+    fields?: FieldDefinition[];
+    attachmentConfig?: FileAttachmentConfig;
 }
 
 export interface ProviderMetadata {
@@ -318,6 +371,120 @@ export interface ProviderMetadata {
     recipientFields: FieldDefinition[];
     contentFields: FieldDefinition[];
 }
+
+// ============================================================================
+// STORAGE PROVIDER CONTRACT & TYPES
+// ============================================================================
+
+export interface StorageUploadInput {
+    fileId: string;
+    filename: string;
+    mimeType: string;
+    stream: NodeJS.ReadableStream;
+    size?: number;
+    buffer?: Buffer;
+    hash?: string;
+    metadata?: Record<string, unknown>;
+}
+
+export interface StorageUploadResult {
+    success: boolean;
+    fileId: string;
+    storageKey?: string;
+    url?: string;
+    size?: number;
+    hash?: string;
+    error?: string;
+}
+
+export interface UploadFileInput {
+    originalname: string;
+    mimetype: string;
+    stream?: NodeJS.ReadableStream;
+    size?: number;
+    buffer?: Buffer;
+    hash?: string;
+    metadata?: Record<string, unknown>;
+}
+
+export interface UploadLockDoc {
+    lock_key: string;
+    locked_by: string;
+    expires_at: Date;
+    created_at?: Date;
+}
+
+export interface StorageDownloadResult {
+    success: boolean;
+    stream?: NodeJS.ReadableStream | Buffer;
+    buffer?: Buffer;
+    contentType?: string;
+    filename?: string;
+    error?: string;
+}
+
+export interface StorageDeleteResult {
+    success: boolean;
+    error?: string;
+}
+
+export interface StorageResult {
+    success: boolean;
+    error?: string;
+}
+
+export interface StorageUrlOptions {
+    expiresInSeconds?: number;
+}
+
+export interface StorageProvider {
+    readonly providerType: string;
+    readonly displayName: string;
+    upload(file: StorageUploadInput): Promise<StorageUploadResult>;
+    download(fileId: string, storageKey?: string): Promise<StorageDownloadResult>;
+    delete(fileId: string, storageKey?: string): Promise<StorageDeleteResult>;
+    getUrl?(fileId: string, options?: StorageUrlOptions, storageKey?: string): Promise<string>;
+    exists(fileId: string, storageKey?: string): Promise<boolean>;
+    testConnection(): Promise<StorageResult>;
+    getCredentialSchema(): CredentialField[];
+}
+
+export interface StorageProviderMeta {
+    providerType: string;
+    displayName: string;
+    credentialFields: CredentialField[];
+}
+
+export interface FileAttachmentDoc {
+    file_id: string;
+    filename: string;
+    mime_type: string;
+    size: number;
+    hash: string;
+    storage_provider?: string;
+    storage_provider_id?: string;
+    storage_key?: string;
+    url?: string;
+    metadata?: Record<string, unknown>;
+    created_at?: Date;
+    updated_at?: Date;
+}
+
+export interface StorageProviderDoc {
+    _id?: string;
+    name: string;
+    provider_type: string;
+    enabled: boolean;
+    is_active: boolean;
+    config: encrypted_config;
+    created_at?: Date;
+    updated_at?: Date;
+}
+
+export type StorageProviderCreatePayload = z.infer<typeof storageProviderCreateSchema>;
+export type StorageProviderUpdatePayload = z.infer<typeof storageProviderUpdateSchema>;
+export type minio_storage_config = z.infer<typeof minioStorageConfigSchema>;
+export type MinioStorageConfig = minio_storage_config;
 
 export interface ChannelMetadata {
     providers: ProviderMetadata[];
@@ -608,6 +775,11 @@ export interface AdminJwtPayload {
     exp?: number;
 }
 
+export interface AccessControlOptions {
+    type: ApiKeyType[];
+    allowUnauthenticated?: boolean;
+}
+
 export type ApiKeyType = z.infer<typeof apiKeyTypeSchema>;
 export type ApiKeyStatus = z.infer<typeof apiKeyStatusSchema>;
 export type ApiKeyUsage = z.infer<typeof apiKeyUsageSchema>;
@@ -653,4 +825,51 @@ export interface DecryptedRegistryEntry {
   registry_url: string;
   token: string;
   updated_at: string;
+}
+
+export interface ValidationErrorDetail {
+  path: string;
+  message: string;
+}
+
+export interface UniformValidationErrorResponse {
+  error: string;
+  message: string;
+  errors: ValidationErrorDetail[];
+}
+
+// ============================================================================
+// OUTBOUND HTTP & SSRF PROTECTION TYPES
+// ============================================================================
+
+export type OutboundUrlSyncValidationResult =
+  | { valid: true; url: URL }
+  | { valid: false; error: string };
+
+export interface SafeOutboundUrlResult {
+  url: URL;
+  hostname: string;
+  resolvedIp: string;
+  family: 4 | 6;
+}
+
+export interface SafeHttpPostOptions {
+  timeoutMs?: number;
+  headers?: Record<string, string>;
+}
+
+export interface SafeHttpResponse {
+  ok: boolean;
+  status: number;
+  statusText: string;
+}
+
+// ============================================================================
+// API RATE LIMITER TYPES
+// ============================================================================
+
+export interface RedisRateLimitStoreOptions {
+  prefix: string;
+  getWindowMs: () => number;
+  logIntervalMs?: number;
 }

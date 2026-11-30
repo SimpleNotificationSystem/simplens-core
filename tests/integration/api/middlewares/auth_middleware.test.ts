@@ -32,7 +32,7 @@ vi.mock('@src/workers/utils/logger.js', () => ({
 }));
 
 describe('Auth Middleware', () => {
-    let authMiddleware: typeof import('../../../../src/api/middlewares/auth_middleware.js');
+    let authMiddleware: typeof import('../../../../src/api/middlewares/auth.middleware.js');
 
     const createMockRequest = (
         authHeader?: string,
@@ -57,7 +57,7 @@ describe('Auth Middleware', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks();
-        authMiddleware = await import('../../../../src/api/middlewares/auth_middleware.js');
+        authMiddleware = await import('../../../../src/api/middlewares/auth.middleware.js');
     });
 
     afterEach(() => {
@@ -146,28 +146,7 @@ describe('Auth Middleware', () => {
             expect(next).not.toHaveBeenCalled();
         });
 
-        it('should return 403 when dynamic API key accesses admin credential routes', async () => {
-            const rawKey = 'sns_live_testkey';
-            const mockKeyDoc = {
-                key_id: 'key-123',
-                status: 'active',
-                expires_at: null,
-                toObject: () => ({ key_id: 'key-123' }),
-            };
-
-            mockFindOne.mockResolvedValueOnce(mockKeyDoc);
-
-            const req = createMockRequest(`Bearer ${rawKey}`, '/api/admin/auth/setup') as Request;
-            const res = createMockResponse() as Response;
-            const next = vi.fn();
-
-            await authMiddleware.auth_middleware(req, res, next as NextFunction);
-
-            expect(res.status).toHaveBeenCalledWith(403);
-            expect(next).not.toHaveBeenCalled();
-        });
-
-        it('should return 403 when notification API key accesses management routes', async () => {
+        it('should authenticate notification API key and populate req.apiKey without route checks', async () => {
             const rawKey = 'sns_live_notifkey';
             const mockKeyDoc = {
                 key_id: 'key-123',
@@ -185,16 +164,12 @@ describe('Auth Middleware', () => {
 
             await authMiddleware.auth_middleware(req, res, next as NextFunction);
 
-            expect(res.status).toHaveBeenCalledWith(403);
-            expect(res.json).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    error: expect.stringContaining('Requires admin key'),
-                })
-            );
-            expect(next).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalled();
+            expect(res.status).not.toHaveBeenCalled();
+            expect(req.apiKey?.type).toBe('notification');
         });
 
-        it('should allow admin API key to access management routes', async () => {
+        it('should authenticate admin API key and populate req.apiKey', async () => {
             const rawKey = 'sns_live_adminkey';
             const mockKeyDoc = {
                 key_id: 'key-admin',
@@ -214,6 +189,7 @@ describe('Auth Middleware', () => {
 
             expect(next).toHaveBeenCalled();
             expect(res.status).not.toHaveBeenCalled();
+            expect(req.apiKey?.type).toBe('admin');
         });
     });
 
@@ -308,6 +284,24 @@ describe('Auth Middleware', () => {
             expect(res.status).toHaveBeenCalledWith(401);
             expect(res.json).toHaveBeenCalledWith({ message: 'Invalid API KEY' });
             expect(next).not.toHaveBeenCalled();
+        });
+
+        it('should return 401 without 500 or error log when simplens_session cookie has malformed percent-encoding', async () => {
+            const { apiLogger } = await import('@src/workers/utils/logger.js');
+            const req = createMockRequest(
+                undefined,
+                '/api/notifications',
+                'simplens_session=%E0%A4%A'
+            ) as Request;
+            const res = createMockResponse() as Response;
+            const next = vi.fn();
+
+            authMiddleware.auth_middleware(req, res, next as NextFunction);
+
+            expect(res.status).toHaveBeenCalledWith(401);
+            expect(res.json).toHaveBeenCalledWith({ message: 'Invalid API KEY' });
+            expect(next).not.toHaveBeenCalled();
+            expect(apiLogger.error).not.toHaveBeenCalled();
         });
     });
 });

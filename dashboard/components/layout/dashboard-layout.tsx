@@ -18,6 +18,8 @@ import {
     Code,
     BellRing,
     Key,
+    HardDrive,
+    CalendarClock,
 } from "lucide-react";
 import {
     Sidebar,
@@ -47,7 +49,7 @@ interface NavItem {
     title: string;
     href: string;
     icon: React.ComponentType<{ className?: string }>;
-    badgeKey?: "failed" | "alerts";
+    badgeKey?: "failed" | "alerts" | "scheduled";
 }
 
 interface NavCategory {
@@ -61,6 +63,7 @@ const navCategories: NavCategory[] = [
         items: [
             { title: "Send", href: "/send", icon: Send },
             { title: "Events", href: "/events", icon: Bell },
+            { title: "Scheduled", href: "/scheduled", icon: CalendarClock, badgeKey: "scheduled" },
             { title: "Failed", href: "/failed", icon: AlertTriangle, badgeKey: "failed" },
             { title: "Alerts", href: "/alerts", icon: ShieldAlert, badgeKey: "alerts" },
         ],
@@ -76,6 +79,8 @@ const navCategories: NavCategory[] = [
         items: [
             { title: "Plugins", href: "/plugins", icon: Puzzle },
             { title: "Templates", href: "/templates", icon: FileText },
+            { title: "Storage", href: "/storage", icon: HardDrive },
+            { title: "Admin Alerts", href: "/admin-alerts", icon: BellRing },
             { title: "Payload Studio", href: "/payload-studio", icon: Code },
         ],
     },
@@ -83,7 +88,6 @@ const navCategories: NavCategory[] = [
         label: "System",
         items: [
             { title: "API Keys", href: "/keys", icon: Key },
-            { title: "Admin Alerts", href: "/admin-alerts", icon: BellRing },
         ],
     },
 ];
@@ -115,6 +119,7 @@ function AppSidebar() {
     const badgeCounts = {
         failed: stats?.failed ?? 0,
         alerts: alertStats?.count ?? 0,
+        scheduled: stats?.scheduled ?? 0,
     };
 
     return (
@@ -170,7 +175,9 @@ function AppSidebar() {
                                                     className={
                                                         item.badgeKey === "failed"
                                                             ? "bg-red-500 text-white"
-                                                            : "bg-yellow-500 text-black"
+                                                            : item.badgeKey === "scheduled"
+                                                                ? "bg-indigo-500 text-white"
+                                                                : "bg-yellow-500 text-black"
                                                     }
                                                 >
                                                     {count > 99 ? "99+" : count}

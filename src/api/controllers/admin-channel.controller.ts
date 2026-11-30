@@ -6,8 +6,39 @@
 
 import type { Request, Response } from 'express';
 import { getAdminChannelMetadata, getChannelProvider, hasChannelProvider } from '@src/admin-alerts/channel-registry.js';
+import { discordConfigSchema, telegramConfigSchema } from '@src/types/schemas.js';
 import type { AdminChannelType } from '@src/types/types.js';
 import { apiLogger as logger } from '@src/workers/utils/logger.js';
+
+function validateAdminChannelConfigSchema(
+    channelType: AdminChannelType,
+    config: unknown
+): { success: true; data: Record<string, string> } | { success: false; errors: string[] } {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+        return { success: false, errors: ['Config must be an object'] };
+    }
+
+    const schema =
+        channelType === 'discord'
+            ? discordConfigSchema
+            : channelType === 'telegram'
+              ? telegramConfigSchema
+              : null;
+
+    if (!schema) {
+        return { success: false, errors: [`Unsupported channel type: ${channelType}`] };
+    }
+
+    const parsed = schema.safeParse(config);
+    if (!parsed.success) {
+        return {
+            success: false,
+            errors: parsed.error.issues.map((issue) => issue.message),
+        };
+    }
+
+    return { success: true, data: parsed.data as Record<string, string> };
+}
 
 /**
  * GET /admin-channels/providers
@@ -52,8 +83,19 @@ export const testConnection = async (req: Request, res: Response): Promise<void>
             return;
         }
 
+        // Validate config against provider schema before instantiating or making outbound calls
+        const configValidation = validateAdminChannelConfigSchema(channel_type as AdminChannelType, config);
+        if (!configValidation.success) {
+            res.status(400).json({
+                success: false,
+                error: configValidation.errors[0] || 'Invalid channel configuration',
+                errors: configValidation.errors,
+            });
+            return;
+        }
+
         // Get provider instance and test connection
-        const provider = getChannelProvider(channel_type as AdminChannelType, config);
+        const provider = getChannelProvider(channel_type as AdminChannelType, configValidation.data);
         const result = await provider.testConnection();
 
         if (result.success) {
@@ -65,7 +107,7 @@ export const testConnection = async (req: Request, res: Response): Promise<void>
         logger.error('Error testing admin channel:', err);
         res.status(500).json({
             success: false,
-            error: err instanceof Error ? err.message : 'Test failed'
+            error: 'Test failed'
         });
     }
 };
@@ -95,22 +137,26 @@ export const validateConfig = (req: Request, res: Response): void => {
             return;
         }
 
-        // Get provider and validate against schema
-        const provider = getChannelProvider(channel_type as AdminChannelType, config);
+        const configValidation = validateAdminChannelConfigSchema(channel_type as AdminChannelType, config);
+        if (!configValidation.success) {
+            res.status(400).json({ valid: false, errors: configValidation.errors });
+            return;
+        }
+
+        // Get provider and validate against credential schema fields safely
+        const provider = getChannelProvider(channel_type as AdminChannelType, configValidation.data);
         const schema = provider.getCredentialSchema();
         const errors: string[] = [];
 
         for (const field of schema) {
-            const value = config[field.name];
-            
-            // Check required
-            if (field.required && (!value || value.trim() === '')) {
+            const value = (configValidation.data as Record<string, unknown>)[field.name];
+
+            if (field.required && (typeof value !== 'string' || value.trim() === '')) {
                 errors.push(`${field.label} is required`);
                 continue;
             }
 
-            // Check pattern
-            if (value && field.pattern) {
+            if (typeof value === 'string' && value && field.pattern) {
                 const regex = new RegExp(field.pattern);
                 if (!regex.test(value)) {
                     errors.push(`${field.label} has invalid format`);
@@ -119,7 +165,7 @@ export const validateConfig = (req: Request, res: Response): void => {
         }
 
         if (errors.length > 0) {
-            res.json({ valid: false, errors });
+            res.status(400).json({ valid: false, errors });
         } else {
             res.json({ valid: true });
         }
@@ -127,7 +173,7 @@ export const validateConfig = (req: Request, res: Response): void => {
         logger.error('Error validating admin channel config:', err);
         res.status(500).json({
             valid: false,
-            errors: [err instanceof Error ? err.message : 'Validation failed']
+            errors: ['Validation failed']
         });
     }
 };

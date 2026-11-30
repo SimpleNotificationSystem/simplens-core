@@ -6,8 +6,14 @@ import { cn } from "@/lib/utils";
 
 interface StatusBadgeProps {
     status: NOTIFICATION_STATUS;
+    scheduledAt?: Date | string | null;
     className?: string;
 }
+
+const scheduledConfig = {
+    label: "Scheduled",
+    className: "bg-indigo-100 text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400",
+};
 
 const statusConfig = {
     [NOTIFICATION_STATUS.pending]: {
@@ -28,8 +34,9 @@ const statusConfig = {
     },
 };
 
-export function StatusBadge({ status, className }: StatusBadgeProps) {
-    const config = statusConfig[status];
+export function StatusBadge({ status, scheduledAt, className }: StatusBadgeProps) {
+    const isScheduled = status === NOTIFICATION_STATUS.pending && Boolean(scheduledAt);
+    const config = isScheduled ? scheduledConfig : statusConfig[status];
 
     return (
         <Badge

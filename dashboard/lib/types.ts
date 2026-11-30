@@ -53,9 +53,20 @@ export interface Notification {
   updated_at: Date;
 }
 
+export interface EditNotificationPayload {
+  provider?: string | null;
+  template_id?: string | null;
+  recipient?: Record<string, unknown>;
+  content?: Record<string, unknown>;
+  variables?: Record<string, string> | null;
+  webhook_url?: string;
+  scheduled_at?: string | null;
+}
+
 export interface DashboardStats {
   total: number;
   pending: number;
+  scheduled: number;
   processing: number;
   delivered: number;
   failed: number;
@@ -83,7 +94,7 @@ export interface PaginatedResponse<T> {
 }
 
 export interface NotificationFilters {
-  status?: NOTIFICATION_STATUS;
+  status?: NOTIFICATION_STATUS | "scheduled";
   channel?: Channel;
   search?: string;
   from?: string;
@@ -112,11 +123,75 @@ export interface Alert {
   updated_at: Date;
 }
 
+export interface FileAttachmentConfig {
+  enabled?: boolean;
+  maxFileSize?: number;
+  maxCount?: number;
+  allowedMimeTypes?: string[];
+}
+
+export type FileSizeUnit = "B" | "KB" | "MB" | "GB" | "TB";
+
+export interface MimeCategoryItem {
+  mime: string;
+  label: string;
+  ext?: string;
+}
+
+export interface MimeCategory {
+  category: string;
+  items: MimeCategoryItem[];
+}
+
+export interface FileAttachmentItem {
+  id: string;
+  filename: string;
+  mime_type: string;
+  size: number;
+  hash: string;
+  url?: string;
+  created_at?: string;
+}
+
+export type FieldType =
+  | "string"
+  | "email"
+  | "phone"
+  | "url"
+  | "text"
+  | "number"
+  | "boolean"
+  | "enum"
+  | "array"
+  | "object"
+  | "attachment"
+  | "date";
+
 export interface FieldDefinition {
   name: string;
-  type: "string" | "email" | "phone" | "text" | "number" | "boolean";
+  type: FieldType;
   required: boolean;
   description?: string;
+  defaultValue?: unknown;
+  enumValues?: string[];
+  itemType?: FieldType;
+  itemFields?: FieldDefinition[];
+  fields?: FieldDefinition[];
+  attachmentConfig?: FileAttachmentConfig;
+}
+
+export interface CsvRecipientField {
+  key: string;
+  label: string;
+  required: boolean;
+  variableName?: string;
+  type?: FieldType;
+}
+
+export interface CsvImportData {
+  fileName: string;
+  headers: string[];
+  rows: Record<string, string>[];
 }
 
 export interface ProviderMetadata {
@@ -129,10 +204,45 @@ export interface ProviderMetadata {
   contentFields: FieldDefinition[];
 }
 
+export interface StorageProviderConfig {
+  _id: string;
+  name: string;
+  provider_type: string;
+  enabled: boolean;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CredentialField {
+  name: string;
+  type: 'string' | 'url' | 'secret';
+  label: string;
+  placeholder?: string;
+  description?: string;
+  required: boolean;
+  pattern?: string;
+}
+
+export interface StorageProviderMeta {
+  providerType: string;
+  displayName: string;
+  credentialFields: CredentialField[];
+}
+
+export interface StorageStatus {
+  hasActiveProvider: boolean;
+  activeProvider?: {
+    id?: string;
+    name: string;
+    provider_type: string;
+  };
+}
+
 export interface ChannelMetadata {
   providers: ProviderMetadata[];
   default?: string;
-  fallback?: string;
+  fallback?: string | string[];
 }
 
 export interface PluginMetadata {
@@ -213,15 +323,7 @@ export interface AdminChannelFormData {
   enabled?: boolean;
 }
 
-export interface AdminChannelProviderField {
-  name: string;
-  type: 'string' | 'url' | 'secret';
-  label: string;
-  placeholder?: string;
-  description?: string;
-  required: boolean;
-  pattern?: string;
-}
+export type AdminChannelProviderField = CredentialField;
 
 export interface AdminChannelProviderMeta {
   channelType: string;
@@ -243,6 +345,7 @@ export interface ProviderManifest {
   homepage?: string;
   requiredCredentials: string[];
   optionalConfig?: string[];
+  fileAttachment?: FileAttachmentConfig;
 }
 
 export interface InstalledPlugin {
@@ -323,6 +426,10 @@ export interface ChannelRoutingDto {
 export interface OperationalSettings {
   api: {
     max_batch_req_limit: number;
+    rate_limit_enabled: boolean;
+    rate_limit_window_ms: number;
+    rate_limit_max: number;
+    rate_limit_auth_max: number;
   };
   worker: {
     outbox_poll_interval_ms: number;
@@ -350,10 +457,15 @@ export interface OperationalSettings {
     recovery_claim_timeout_ms: number;
     cleanup_resolved_alerts_retention_ms: number;
     cleanup_processed_status_outbox_retention_ms: number;
+    cleanup_delivered_attachments_retention_ms: number | null;
   };
   logging: {
     log_level: 'debug' | 'info' | 'warn' | 'error';
     log_to_file: boolean;
+  };
+  attachment?: {
+    max_file_size: number;
+    max_file_count: number;
   };
 }
 
@@ -445,5 +557,4 @@ export interface ApiKeyUsageDetailResponse {
     failed: number;
   };
 }
-
 

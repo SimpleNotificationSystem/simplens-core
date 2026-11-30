@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useGlassmorphism } from "@/components/glassmorphism-provider";
 import { useTour } from "@/components/tour/tour-provider";
 import {
     ChevronDown,
@@ -19,6 +18,7 @@ import {
     Database,
     Layers,
     Loader2,
+    Paperclip,
     RefreshCw,
     RotateCcw,
     Save,
@@ -32,7 +32,6 @@ import { toast } from "sonner";
 import packageJson from "../../package.json";
 
 export default function SettingsPage() {
-    const { enabled, setEnabled } = useGlassmorphism();
     const { restartTour } = useTour();
 
     const [settings, setSettings] = useState<OperationalSettings | null>(null);
@@ -128,34 +127,18 @@ export default function SettingsPage() {
             description="System operational parameters, runtime synchronization, and configuration"
         >
             <div className="mx-auto w-full max-w-5xl space-y-6 pb-12">
-                {/* 1. Appearance & Tour */}
+                {/* 1. Guided Tour */}
                 <Card className="border-border/60">
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base font-semibold flex items-center gap-2">
                             <Sparkles className="h-4 w-4 text-pink-500" />
-                            Appearance & Tour
+                            Guided Tour
                         </CardTitle>
                         <CardDescription className="text-xs">
-                            Visual styling layers and interactive guided walkthroughs
+                            Interactive walkthrough of the dashboard and its features
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="flex items-center justify-between gap-4">
-                            <div className="space-y-1">
-                                <p className="text-sm font-medium">Glassmorphism Layer</p>
-                                <p className="text-xs text-muted-foreground">
-                                    Applies frosted-glass styling to dashboard UI components.
-                                </p>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <Switch
-                                    checked={enabled}
-                                    onCheckedChange={setEnabled}
-                                    aria-label="Toggle glassmorphism layer"
-                                />
-                            </div>
-                        </div>
-                        <Separator />
                         <div className="flex items-center justify-between gap-4">
                             <div className="space-y-1">
                                 <p className="text-sm font-medium">Dashboard Tour</p>
@@ -187,7 +170,7 @@ export default function SettingsPage() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs text-muted-foreground">Dashboard Version</span>
+                            <span className="text-xs text-muted-foreground">SimpleNS Version</span>
                             <Badge variant="secondary">{packageJson.version}</Badge>
                         </div>
                         <Separator />
@@ -197,13 +180,6 @@ export default function SettingsPage() {
                                 {process.env.NODE_ENV === "production" ? "Production" : "Development"}
                             </Badge>
                         </div>
-                        <Separator />
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs text-muted-foreground">Configuration Store</span>
-                            <span className="text-xs font-mono text-foreground font-medium">
-                                MongoDB (system_configs) & Redis Pub/Sub
-                            </span>
-                        </div>
                     </CardContent>
                 </Card>
 
@@ -212,83 +188,41 @@ export default function SettingsPage() {
                     <button
                         type="button"
                         onClick={() => setShowAdvanced(!showAdvanced)}
-                        className="w-full flex items-center justify-between p-5 text-left hover:bg-muted/40 transition-colors cursor-pointer"
+                        className="w-full flex-row items-center justify-between p-5 text-left hover:bg-muted/40 transition-colors cursor-pointer"
                     >
-                        <div className="flex items-center gap-3.5">
-                            <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                                <Sliders className="h-5 w-5" />
-                            </div>
-                            <div>
+                        <div className="w-full flex items-center justify-between">
+                            <div className="flex items-center gap-3.5">
+                                <Sliders className="h-4 w-4 text-blue-500" />
+
                                 <div className="flex items-center gap-2.5">
-                                    <h3 className="text-base font-bold text-foreground">Advanced Settings</h3>
-                                    <Badge variant="outline" className="text-[10px] uppercase font-mono tracking-wider">
-                                        Operational Config
-                                    </Badge>
+                                    <h3 className="text-base font-bold text-foreground">Advanced Settings
+                                    {hasChanges && (
+                                        <Badge variant="secondary" className="text-[10px] text-amber-500 bg-amber-500/10 border-amber-500/20 font-medium ml-2">
+                                            Unsaved Changes
+                                        </Badge>
+                                    )}
+                                    </h3>
                                 </div>
-                                <p className="text-xs text-muted-foreground mt-0.5">
-                                    Fine-tune live engine parameters for workers, retries, delayed pollers, and telemetry with zero downtime.
-                                </p>
+                            </div>
+
+                            <div className="flex items-center gap-3">
+                                <span className="text-xs font-medium text-muted-foreground hidden sm:inline">
+                                    {showAdvanced ? "Hide settings" : "Show settings"}
+                                </span>
+                                <ChevronDown
+                                    className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${
+                                        showAdvanced ? "rotate-180 text-primary" : ""
+                                    }`}
+                                />
                             </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                            <span className="text-xs font-medium text-muted-foreground hidden sm:inline">
-                                {showAdvanced ? "Hide settings" : "Show settings"}
-                            </span>
-                            <ChevronDown
-                                className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${
-                                    showAdvanced ? "rotate-180 text-primary" : ""
-                                }`}
-                            />
-                        </div>
+                        <p className="text-xs text-muted-foreground mt-1.5">
+                            Fine-tune live engine parameters for workers, retries, delayed pollers, and telemetry with zero downtime
+                        </p>
                     </button>
 
                     {showAdvanced && (
-                        <div className="p-6 pt-3 border-t border-border/60 space-y-6">
-                            {/* Action Bar inside Advanced Settings */}
-                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-5">
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <h4 className="text-sm font-semibold text-foreground">Live Engine Tuning</h4>
-                                        {hasChanges && (
-                                            <Badge variant="secondary" className="text-[10px] text-amber-500 bg-amber-500/10 border-amber-500/20 font-medium">
-                                                Unsaved Changes
-                                            </Badge>
-                                        )}
-                                    </div>
-                                    <p className="text-xs text-muted-foreground mt-0.5">
-                                        Changes synchronize immediately across all running containers without service restarts.
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-2.5">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={handleReset}
-                                        disabled={isLoading || isSaving || isResetting}
-                                        className="gap-1.5 text-xs h-9"
-                                    >
-                                        {isResetting ? (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        ) : (
-                                            <RotateCcw className="h-3.5 w-3.5" />
-                                        )}
-                                        Reset Defaults
-                                    </Button>
-                                    <Button
-                                        size="sm"
-                                        onClick={handleSave}
-                                        disabled={isLoading || isSaving || isResetting || !hasChanges}
-                                        className="gap-1.5 text-xs h-9 font-semibold"
-                                    >
-                                        {isSaving ? (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        ) : (
-                                            <Save className="h-3.5 w-3.5" />
-                                        )}
-                                        Save Changes
-                                    </Button>
-                                </div>
-                            </div>
+                        <div className="p-6 pt-3 border-border/60 space-y-6">
 
                 {isLoading ? (
                     <div className="flex flex-col items-center justify-center py-20 gap-3">
@@ -824,10 +758,213 @@ export default function SettingsPage() {
                                         </div>
                                     </div>
                                 </div>
+
+                                <div className="pt-4 border-t border-border/60 space-y-4">
+                                    <div>
+                                        <h4 className="text-xs font-semibold">API Rate Limiting (DDoS Protection)</h4>
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Redis-backed IP rate limits applied before JSON parsing and authentication.
+                                        </p>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                                        <div className="flex flex-col justify-between p-3 rounded-lg border border-border/60 bg-muted/20">
+                                            <div className="space-y-0.5">
+                                                <Label className="text-xs font-medium">Rate Limiting</Label>
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    Enforce Redis IP limits
+                                                </p>
+                                            </div>
+                                            <div className="pt-2">
+                                                <Switch
+                                                    checked={settings.api.rate_limit_enabled}
+                                                    onCheckedChange={(val) =>
+                                                        updateGroupField("api", "rate_limit_enabled", val)
+                                                    }
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">General Window (ms)</Label>
+                                            <Input
+                                                type="number"
+                                                min={5000}
+                                                max={3600000}
+                                                value={settings.api.rate_limit_window_ms}
+                                                onChange={(e) =>
+                                                    updateGroupField(
+                                                        "api",
+                                                        "rate_limit_window_ms",
+                                                        parseInt(e.target.value) || 0
+                                                    )
+                                                }
+                                                className="h-9 font-mono text-xs"
+                                            />
+                                            <span className="text-[10px] text-muted-foreground">
+                                                5,000–3,600,000 ms (default 60,000)
+                                            </span>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">General Max Requests</Label>
+                                            <Input
+                                                type="number"
+                                                min={10}
+                                                max={100000}
+                                                value={settings.api.rate_limit_max}
+                                                onChange={(e) =>
+                                                    updateGroupField(
+                                                        "api",
+                                                        "rate_limit_max",
+                                                        parseInt(e.target.value) || 0
+                                                    )
+                                                }
+                                                className="h-9 font-mono text-xs"
+                                            />
+                                            <span className="text-[10px] text-muted-foreground">
+                                                10–100,000 req/window per IP (default 300)
+                                            </span>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">Auth Max Attempts</Label>
+                                            <Input
+                                                type="number"
+                                                min={3}
+                                                max={1000}
+                                                value={settings.api.rate_limit_auth_max}
+                                                onChange={(e) =>
+                                                    updateGroupField(
+                                                        "api",
+                                                        "rate_limit_auth_max",
+                                                        parseInt(e.target.value) || 0
+                                                    )
+                                                }
+                                                className="h-9 font-mono text-xs"
+                                            />
+                                            <span className="text-[10px] text-muted-foreground">
+                                                3–1,000 req/15 min per IP (default 10)
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        {/* 6. File Attachment Settings */}
+                        <Card className="shadow-xs border-border/60 md:col-span-2">
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                                    <Paperclip className="h-4 w-4 text-emerald-500" />
+                                    File Attachment Settings
+                                </CardTitle>
+                                <CardDescription className="text-xs">
+                                    Global limits for file attachments uploaded directly to active storage providers.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs">Delivered Attachments Retention (ms)</Label>
+                                        <Input
+                                            type="number"
+                                            min={60000}
+                                            max={2592000000}
+                                            placeholder="Disabled (leave empty to disable retention cleanup)"
+                                            value={settings.recovery.cleanup_delivered_attachments_retention_ms ?? ""}
+                                            onChange={(e) => {
+                                                const raw = e.target.value.trim();
+                                                updateGroupField(
+                                                    "recovery",
+                                                    "cleanup_delivered_attachments_retention_ms",
+                                                    raw === "" ? null : parseInt(raw) || null
+                                                );
+                                            }}
+                                            className="h-9 font-mono text-xs"
+                                        />
+                                        <span className="text-[10px] text-muted-foreground">Default: 86,400,000 (24h). Leave empty to disable retention cleanup.</span>
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs">Max File Size (Bytes)</Label>
+                                        <Input
+                                            type="number"
+                                            min={1024}
+                                            max={524288000}
+                                            value={settings.attachment?.max_file_size ?? 104857600}
+                                            onChange={(e) =>
+                                                updateGroupField(
+                                                    "attachment",
+                                                    "max_file_size",
+                                                    parseInt(e.target.value) || 0
+                                                )
+                                            }
+                                            className="h-9 font-mono text-xs"
+                                        />
+                                        <span className="text-[10px] text-muted-foreground">
+                                            Default: 104,857,600 (100MB). Current: ~{Math.round(((settings.attachment?.max_file_size ?? 104857600) / (1024 * 1024)) * 10) / 10} MB
+                                        </span>
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs">Max File Count per Upload</Label>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            max={50}
+                                            value={settings.attachment?.max_file_count ?? 10}
+                                            onChange={(e) =>
+                                                updateGroupField(
+                                                    "attachment",
+                                                    "max_file_count",
+                                                    parseInt(e.target.value) || 0
+                                                )
+                                            }
+                                            className="h-9 font-mono text-xs"
+                                        />
+                                        <span className="text-[10px] text-muted-foreground">
+                                            Default: 10 files. Maximum attachments allowed per upload request.
+                                        </span>
+                                    </div>
+                                </div>
                             </CardContent>
                         </Card>
                     </div>
-                )}
+                            )}
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5">
+                                <div>
+
+                                </div>
+                                <div className="flex items-center gap-2.5">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={handleReset}
+                                        disabled={isLoading || isSaving || isResetting}
+                                        className="gap-1.5 text-xs h-9"
+                                    >
+                                        {isResetting ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                            <RotateCcw className="h-3.5 w-3.5" />
+                                        )}
+                                        Reset Defaults
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        onClick={handleSave}
+                                        disabled={isLoading || isSaving || isResetting || !hasChanges}
+                                        className="gap-1.5 text-xs h-9 font-semibold"
+                                    >
+                                        {isSaving ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                            <Save className="h-3.5 w-3.5" />
+                                        )}
+                                        Save Changes
+                                    </Button>
+                                </div>
+                            </div>
                         </div>
                     )}
                 </div>

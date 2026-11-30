@@ -378,6 +378,67 @@ describe("API Utility Functions", () => {
       });
     });
 
+    it("should merge request attachments into template content when template_id is used", async () => {
+      const notification_template_model = (
+        await import("../../../src/database/models/notification-template.models.js")
+      ).default;
+      (
+        notification_template_model.find as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([
+        {
+          template_id: "email-template-1",
+          content: {
+            subject: "Monthly Statement",
+            message: "Please find your statement attached.",
+          },
+        },
+      ]);
+
+      const { convert_notification_request_to_notification_schema } =
+        await import("../../../src/api/utils/utils.js");
+
+      const request: notification_request = {
+        request_id:
+          randomUUID() as `${string}-${string}-${string}-${string}-${string}`,
+        client_id:
+          randomUUID() as `${string}-${string}-${string}-${string}-${string}`,
+        channel: ["email"],
+        template_id: ["email-template-1"],
+        content: {
+          email: {
+            attachments: [
+              {
+                fileId: "f-12345",
+                filename: "statement.pdf",
+                contentType: "application/pdf",
+              },
+            ],
+          },
+        },
+        recipient: {
+          user_id: "user-123",
+          email: "test@example.com",
+        },
+        webhook_url: "https://webhook.example.com/callback",
+      };
+
+      const notifications =
+        await convert_notification_request_to_notification_schema(request);
+
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0].content).toEqual({
+        subject: "Monthly Statement",
+        message: "Please find your statement attached.",
+        attachments: [
+          {
+            fileId: "f-12345",
+            filename: "statement.pdf",
+            contentType: "application/pdf",
+          },
+        ],
+      });
+    });
+
     it("should fallback to content when template_id is not provided for channel", async () => {
       const notification_template_model = (
         await import("../../../src/database/models/notification-template.models.js")
@@ -528,7 +589,7 @@ describe("API Utility Functions", () => {
             user_id: "user-1",
             email: "user1@example.com",
             phone: "+1111111111",
-            variables: { alert_type: "critical" },
+            variables: { alert_type: "critical", name: "Alice" },
           },
         ],
         webhook_url: "https://webhook.example.com/callback",
@@ -1345,6 +1406,81 @@ describe("API Utility Functions", () => {
           },
         }),
       );
+    });
+  });
+
+  describe("formatZodErrorResponse", () => {
+    it("should format ZodError into uniform response with bulleted summary and structured errors", async () => {
+      const { formatZodErrorResponse } = await import("../../../src/api/utils/utils.js");
+      const { z } = await import("zod");
+
+      const schema = z.object({
+        email: z.string().email(),
+        age: z.number().min(18),
+      });
+
+      const parseResult = schema.safeParse({ email: "invalid", age: 10 });
+      expect(parseResult.success).toBe(false);
+
+      if (!parseResult.success) {
+        const response = formatZodErrorResponse(parseResult.error);
+        expect(response.error).toContain("Validation failed:\n");
+        expect(response.error).toContain("• email:");
+        expect(response.error).toContain("• age:");
+        expect(response.message).toBe(response.error);
+        expect(response.errors).toEqual([
+          { path: "email", message: expect.any(String) },
+          { path: "age", message: expect.any(String) },
+        ]);
+      }
+    });
+
+    it("should support custom prefix", async () => {
+      const { formatZodErrorResponse } = await import("../../../src/api/utils/utils.js");
+      const { z } = await import("zod");
+
+      const schema = z.object({
+        phone: z.string().min(5),
+      });
+
+      const parseResult = schema.safeParse({ phone: "" });
+      if (!parseResult.success) {
+        const response = formatZodErrorResponse(parseResult.error, "Recipient validation failed for provider 'twilio'");
+        expect(response.error).toContain("Recipient validation failed for provider 'twilio':\n• phone:");
+        expect(response.message).toBe(response.error);
+        expect(response.errors).toHaveLength(1);
+      }
+    });
+  });
+
+  describe("pruneEmptyValues", () => {
+    it("should strip empty strings, empty arrays, and empty objects while keeping numbers and booleans", async () => {
+      const { pruneEmptyValues } = await import("../../../src/api/utils/utils.js");
+
+      const input = {
+        name: "Alice",
+        emptyStr: "",
+        trimmedEmpty: "   ",
+        zero: 0,
+        boolFalse: false,
+        emptyArr: [],
+        nestedEmpty: {
+          innerEmpty: "",
+        },
+        nestedValid: {
+          key: "val",
+        },
+      };
+
+      const result = pruneEmptyValues(input);
+      expect(result).toEqual({
+        name: "Alice",
+        zero: 0,
+        boolFalse: false,
+        nestedValid: {
+          key: "val",
+        },
+      });
     });
   });
 });

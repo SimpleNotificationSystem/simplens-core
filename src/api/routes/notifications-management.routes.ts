@@ -4,10 +4,14 @@ import {
   getRecentNotifications,
   getNotificationById,
   deleteNotification,
-  retryNotification
+  retryNotification,
+  editAndRequeueNotification,
 } from '../controllers/notifications-management.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 // GET /api/notifications - List all notifications (paginated, sorted, filtered)
 router.get('/', listNotifications);
@@ -23,5 +27,8 @@ router.delete('/:id', deleteNotification);
 
 // POST /api/notifications/:id/retry - Retry failed notification
 router.post('/:id/retry', retryNotification);
+
+// PUT /api/notifications/:id - Edit and requeue failed notification
+router.put('/:id', editAndRequeueNotification);
 
 export default router;

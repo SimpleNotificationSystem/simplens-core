@@ -9,7 +9,7 @@ import crypto from 'crypto';
 import api_keys_router from '@src/api/routes/api-key.routes.js';
 import notification_router from '@src/api/routes/notification.routes.js';
 import admin_auth_router from '@src/api/routes/admin-auth.routes.js';
-import { auth_middleware } from '@src/api/middlewares/auth_middleware.js';
+import { auth_middleware } from '@src/api/middlewares/auth.middleware.js';
 import api_key_model from '@src/database/models/api-key.models.js';
 import notification_model from '@src/database/models/notification.models.js';
 import system_config_model from '@src/database/models/system-config.models.js';
@@ -336,7 +336,7 @@ describe('API Keys Integration & Usage Tracking', () => {
                 .send({ username: 'hacker', password: 'password123' });
 
             expect(setupRes.status).toBe(403);
-            expect(setupRes.body.error).toContain('cannot access administrator credential');
+            expect(setupRes.body.error).toContain('API keys cannot access');
         });
 
         it('should allow API keys to access /api/admin/auth/status for MCP server compatibility', async () => {
@@ -369,7 +369,7 @@ describe('API Keys Integration & Usage Tracking', () => {
                 .set('Authorization', `Bearer ${rawKey}`);
 
             expect(keysRes.status).toBe(403);
-            expect(keysRes.body.error).toContain('management permissions');
+            expect(keysRes.body.error).toContain('Requires: admin');
         });
 
         it('should allow admin API keys to access /api/keys management route', async () => {

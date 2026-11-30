@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { batch_notification_controller, notification_controller } from "../controllers/notification.controller.js";
+import { accessControl } from "../middlewares/access_control.middleware.js";
 
 const notification_router= Router();
+
+notification_router.use(accessControl({ type: ['admin', 'notification'] }));
 
 notification_router.post("/", notification_controller);
 

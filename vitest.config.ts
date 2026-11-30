@@ -19,6 +19,7 @@ export default defineConfig({
                 'node_modules',
                 'dist',
                 'dashboard',
+                'packages/**',
                 'tests',
                 '**/*.d.ts',
                 'vitest.config.ts',

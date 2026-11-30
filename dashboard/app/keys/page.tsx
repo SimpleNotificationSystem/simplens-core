@@ -350,19 +350,17 @@ export default function ApiKeysPage() {
                                     Enter a descriptive name for this API key. The key secret will be displayed once after creation.
                                 </DialogDescription>
                             </DialogHeader>
-                            <div className="space-y-4 py-2">
-                                <div className="space-y-2">
+                            <div className="space-y-4">
+                                <div className="flex flex-col gap-2">
                                     <label className="text-sm font-medium">Key Name</label>
                                     <Input
                                         placeholder="e.g. Billing Service, Mobile App Backend"
                                         value={newKeyName}
                                         onChange={(e) => setNewKeyName(e.target.value)}
-                                        required
-                                        autoFocus
                                     />
                                 </div>
 
-                                <div className="space-y-2">
+                                <div className="flex flex-col gap-2">
                                     <label className="text-sm font-medium">Key Type & Permissions</label>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div
@@ -568,7 +566,7 @@ export default function ApiKeysPage() {
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                             <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={handleRevoke} className="bg-amber-600 hover:bg-amber-700">
+                            <AlertDialogAction onClick={handleRevoke} className="bg-amber-600 hover:bg-amber-700 dark:bg-amber-600 dark:hover:bg-amber-700">
                                 Revoke Key
                             </AlertDialogAction>
                         </AlertDialogFooter>
@@ -586,7 +584,7 @@ export default function ApiKeysPage() {
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                             <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700">
+                            <AlertDialogAction onClick={handleDelete} variant="destructive">
                                 Delete Permanently
                             </AlertDialogAction>
                         </AlertDialogFooter>

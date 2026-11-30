@@ -1,6 +1,6 @@
 /**
  * Core Authentication Middleware
- * 
+ *
  * Authenticates API requests using:
  * 1. Admin JWT tokens (issued for the Next.js Dashboard).
  * 2. Dynamic API Keys (prefixed with 'sns_' and stored in MongoDB).
@@ -32,7 +32,7 @@ async function handleDynamicApiKey(
 ): Promise<void> {
     try {
         const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-        
+
         let keyDoc = ApiKeyCache.get(tokenHash);
         if (!keyDoc) {
             const dbDoc = await api_key_model.findOne({ key_hash: tokenHash, status: 'active' });
@@ -51,34 +51,6 @@ async function handleDynamicApiKey(
         if (keyDoc.expires_at && new Date() > new Date(keyDoc.expires_at)) {
             ApiKeyCache.invalidate(tokenHash);
             res.status(401).json({ message: 'API key has expired' });
-            return;
-        }
-
-        const fullPath = (req.originalUrl || `${req.baseUrl || ''}${req.path}`).split('?')[0];
-        const isAdminCredentialRoute = /(?:\/api)?(?:\/admin)?\/auth\/(?:setup|signup|login|verify)/.test(fullPath);
-        if (isAdminCredentialRoute) {
-            res.status(403).json({
-                error: 'Forbidden: API keys cannot access administrator credential setup or verification routes.',
-            });
-            return;
-        }
-
-        const keyType = keyDoc.type || 'notification';
-        const isManagementRoute =
-            fullPath.includes('/api/providers') ||
-            fullPath.includes('/api/plugins') ||
-            fullPath.includes('/api/channels/routing') ||
-            fullPath.includes('/api/admin-channels') ||
-            fullPath.includes('/api/settings') ||
-            fullPath.includes('/api/keys') ||
-            fullPath.includes('/api/dashboard') ||
-            fullPath.includes('/api/alerts') ||
-            (fullPath.includes('/api/templates') && req.method !== 'GET');
-
-        if (isManagementRoute && keyType !== 'admin') {
-            res.status(403).json({
-                error: 'Forbidden: API key does not have management permissions. Requires admin key.',
-            });
             return;
         }
 
@@ -115,7 +87,12 @@ export const auth_middleware = (
         } else if (req.headers.cookie) {
             const match = req.headers.cookie.match(/(?:^|;\s*)simplens_session=([^;]+)/);
             if (match) {
-                token = decodeURIComponent(match[1]).trim();
+                try {
+                    token = decodeURIComponent(match[1]).trim();
+                } catch {
+                    res.status(401).json({ message: 'Invalid API KEY' });
+                    return;
+                }
             }
         }
 

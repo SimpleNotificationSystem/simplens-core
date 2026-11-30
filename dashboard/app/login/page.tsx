@@ -127,7 +127,7 @@ export default function LoginPage() {
                 transition={{ duration: 0.6, delay: 0.2 }}
                 className="relative z-10 w-full max-w-md mx-4"
             >
-                <Card className="shadow-xl border-border/50 bg-card/80 backdrop-blur-sm">
+                <Card className="shadow-xl border-border/50 bg-card">
                     <CardHeader className="text-center pb-2">
                         <div className="flex justify-center mb-4">
                             <Image
@@ -164,7 +164,7 @@ export default function LoginPage() {
                                         onChange={(e) => setUsername(e.target.value)}
                                         required
                                         disabled={isLoading}
-                                        className="pl-10 h-11 bg-background/50"
+                                        className="pl-10 h-11 bg-background"
                                     />
                                 </div>
                             </div>
@@ -180,7 +180,7 @@ export default function LoginPage() {
                                         onChange={(e) => setPassword(e.target.value)}
                                         required
                                         disabled={isLoading}
-                                        className="pl-10 pr-10 h-11 bg-background/50"
+                                        className="pl-10 pr-10 h-11 bg-background"
                                     />
                                     <button
                                         type="button"

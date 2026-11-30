@@ -44,6 +44,8 @@ Refer to the [Bruno Secrets Management & DotEnv Documentation](https://docs.useb
 | `ROUTING_CHANNEL` | Notification channel identifier for routing config | `mock` |
 | `NPM_AUTH_TOKEN` | Private npm registry authentication token | `npm_...` |
 | `NPM_REGISTRY_URL` | Custom or default npm registry URL | `https://registry.npmjs.org/` |
+| `FILE_ID` | UUID identifier of an uploaded file attachment | `c8e23b44-b258-4034-8c01-7fa1e5d7621c` |
+| `STORAGE_PROVIDER_ID` | MongoDB ObjectId of a configured storage provider | `64f...` |
 
 ---
 
@@ -73,6 +75,8 @@ All protected routes in SimpleNS accept either authentication method interchange
 Public server and health information (no authentication required).
 - **API Root**: `GET /api` - Basic server info.
 - **Health Check**: `GET /api/health` - Health status and timestamp for Docker/Kubernetes probes.
+- **Liveness Probe**: `GET /api/healthz` - Kubernetes liveness check probe.
+- **Readiness Probe**: `GET /api/readyz` - Kubernetes readiness check probe.
 
 ### 2. `admin_auth` (Public)
 Administrator setup, authentication, and session management.
@@ -100,11 +104,26 @@ Notification dispatch and status.
 - **Check Notification Endpoint**: `GET /api/notification` - Check notification service status.
 
 ### 4. `notifications_management` (Protected)
-Query, inspect, retry, and delete notification records.
+Query, inspect, retry, edit, and delete notification records.
 - **List Notifications**: `GET /api/notifications` - Paginated, sorted, and filtered notification listing.
 - **Get Recent Notifications**: `GET /api/notifications/recent` - Live activity feed of latest notifications.
 - **Get Notification by Id**: `GET /api/notifications/:id` - Fetch details for a specific notification.
 - **Retry Notification**: `POST /api/notifications/:id/retry` - Reset a failed notification to pending for re-execution.
+- **Edit Failed Notification**: `PUT /api/notifications/:id` - Update editable fields on a failed notification and atomically re-queue it.
+  - Editable fields: `provider`, `template_id`, `recipient`, `content`, `variables`, `webhook_url`, `scheduled_at`.
+  - The request body is strict: unknown keys (for example `retry_count` or `status`) are rejected with `400`.
+  - Only notifications with `failed` status can be edited.
+  - `content` is stored as-is and rendered once at dispatch, so `{{placeholders}}` are allowed and are resolved from `variables`. Provide `template_id` instead to replace `content` with a template's content (its package must match the provider package).
+  - `provider: null` reverts to the channel's default provider. `variables: null` (or `{}`) clears stored variables. `scheduled_at: null` clears the schedule; omit `webhook_url` to keep the current value.
+  ```json
+  {
+    "recipient": { "user_id": "user1234" },
+    "content": { "message": "Hi Ada, your order 42 has shipped" },
+    "variables": { "name": "Ada", "order_id": "42" }
+  }
+  ```
+  `200` returns `{ "success": true, "message": "Notification updated and queued for reprocessing", "data": <notification> }`.
+- **Edit Failed Notification (Template)**: `PUT /api/notifications/:id` - Same endpoint using `template_id` + `variables` instead of inline `content`.
 - **Delete Notification**: `DELETE /api/notifications/:id` - Delete a notification record.
 
 ### 5. `notification_templates` (Protected)
@@ -276,3 +295,51 @@ Create, manage, inspect, and revoke programmatic API keys.
 - **Get API Key Usage**: `GET /api/keys/:id` - Inspect key metadata, usage counters, and last used timestamp.
 - **Revoke API Key**: `POST /api/keys/:id/revoke` - Immediately deactivate an active API key.
 - **Delete API Key**: `DELETE /api/keys/:id` - Permanently remove an API key record.
+
+### 14. `file_upload` (Protected)
+Upload, inspect, and download notification attachments directly streamed to active storage providers. See [file_upload/README.md](./file_upload/README.md) for full documentation.
+- **Upload Files**: `POST /api/file/upload?channel=...&provider=...` - Stream up to 10 files (max 100MB per file) directly to the active storage provider.
+- **Get File Metadata**: `GET /api/file/:id` - Retrieve metadata (filename, size, hash, url) for an uploaded attachment.
+- **Download File**: `GET /api/file/:id/download` - Stream or download binary content of the attachment.
+
+### 15. `storage` (Protected)
+Manage storage provider configurations, test connections, and control the active storage provider for attachments. See [storage/README.md](./storage/README.md) for full documentation.
+- **Get Storage Status**: `GET /api/storage/status` - Check whether an active storage provider is currently configured.
+- **Get Available Storage Providers**: `GET /api/storage/providers` - List supported storage provider types and their credential schemas.
+- **Test Storage Connection**: `POST /api/storage/test` - Test candidate storage credentials and connectivity prior to saving.
+- **List Storage Providers**: `GET /api/storage` - List all configured storage providers (credentials masked).
+- **Create Storage Provider**: `POST /api/storage` - Register a new storage provider with encrypted credentials.
+  ```json
+  {
+    "name": "Local MinIO Storage",
+    "provider_type": "minio",
+    "enabled": true,
+    "is_active": true,
+    "config": {
+      "endPoint": "localhost",
+      "port": "9000",
+      "useSSL": "false",
+      "accessKey": "minioadmin",
+      "secretKey": "minioadmin",
+      "bucket": "simplens-attachments",
+      "region": "us-east-1"
+    }
+  }
+  ```
+- **Update Storage Provider**: `PATCH /api/storage/:id` - Update provider name, enabled state, active flag, or credentials.
+- **Activate Storage Provider**: `PATCH /api/storage/:id/activate` - Promote a provider as the single active storage provider.
+- **Delete Storage Provider**: `DELETE /api/storage/:id` - Remove a storage provider configuration.
+
+### 16. `webhook` (Public)
+Public callback endpoint for external providers (e.g. Resend, SendGrid, Twilio) to deliver delivery receipts and status notifications.
+- **Webhook Callback**: `POST /api/webhook` - Ingest provider status callback payload.
+  ```json
+  {
+    "request_id": "req-98765",
+    "notification_id": "{{process.env.NOTIFICATION_ID}}",
+    "status": "delivered",
+    "channel": "email",
+    "occurred_at": "2026-11-14T12:00:00.000Z"
+  }
+  ```
+

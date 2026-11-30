@@ -24,6 +24,7 @@ const fetcher = <T,>(url: string): Promise<T> => apiClient.get(url) as unknown a
 
 const STATUS_COLORS = {
     pending: "#fbbf24",
+    scheduled: "#6366f1",
     processing: "#3b82f6",
     delivered: "#22c55e",
     failed: "#ef4444",
@@ -78,8 +79,12 @@ export default function AnalyticsPage() {
         );
     }
 
+    const scheduledCount = stats.scheduled ?? 0;
+    const unscheduledPending = Math.max(0, stats.pending - scheduledCount);
+
     const statusData = [
-        { name: "Pending", value: stats.pending, color: STATUS_COLORS.pending },
+        { name: "Pending", value: unscheduledPending, color: STATUS_COLORS.pending },
+        { name: "Scheduled", value: scheduledCount, color: STATUS_COLORS.scheduled },
         { name: "Processing", value: stats.processing, color: STATUS_COLORS.processing },
         { name: "Delivered", value: stats.delivered, color: STATUS_COLORS.delivered },
         { name: "Failed", value: stats.failed, color: STATUS_COLORS.failed },
@@ -98,7 +103,8 @@ export default function AnalyticsPage() {
     const failureRate = stats.total > 0 ? ((stats.failed / stats.total) * 100).toFixed(1) : "0";
 
     const barData = [
-        { name: "Pending", count: stats.pending, fill: STATUS_COLORS.pending },
+        { name: "Pending", count: unscheduledPending, fill: STATUS_COLORS.pending },
+        { name: "Scheduled", count: scheduledCount, fill: STATUS_COLORS.scheduled },
         { name: "Processing", count: stats.processing, fill: STATUS_COLORS.processing },
         { name: "Delivered", count: stats.delivered, fill: STATUS_COLORS.delivered },
         { name: "Failed", count: stats.failed, fill: STATUS_COLORS.failed },
@@ -108,7 +114,7 @@ export default function AnalyticsPage() {
         <DashboardLayout title="Analytics" description="Insights and performance metrics">
             <div className="space-y-6">
                 {/* Key Metrics */}
-                <div className="grid gap-4 md:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <Card>
                         <CardHeader className="pb-2">
                             <CardDescription>Total Notifications</CardDescription>
@@ -134,6 +140,14 @@ export default function AnalyticsPage() {
                             <CardDescription>In Progress</CardDescription>
                             <CardTitle className="text-3xl text-blue-600">
                                 {(stats.pending + stats.processing).toLocaleString()}
+                            </CardTitle>
+                        </CardHeader>
+                    </Card>
+                    <Card>
+                        <CardHeader className="pb-2">
+                            <CardDescription>Scheduled</CardDescription>
+                            <CardTitle className="text-3xl text-indigo-600">
+                                {scheduledCount.toLocaleString()}
                             </CardTitle>
                         </CardHeader>
                     </Card>

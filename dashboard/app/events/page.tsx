@@ -80,12 +80,6 @@ export default function EventsPage() {
         setPage(1);
     };
 
-    const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === "Enter") {
-            handleSearch();
-        }
-    };
-
     const handleStatusChange = (value: string) => {
         setStatus(value);
         setPage(1);
@@ -107,6 +101,11 @@ export default function EventsPage() {
         setPage(1);
     };
 
+    const searchEvents = (value: string)=>{
+      setSearchInput(value);
+      handleSearch();
+    }
+
     return (
         <DashboardLayout
             title="Events"
@@ -116,16 +115,15 @@ export default function EventsPage() {
                 {/* Toolbar */}
                 <PageToolbar className="flex-col sm:flex-row gap-3">
                     <PageToolbarSection className="w-full sm:w-auto sm:flex-1 sm:max-w-md">
-                        <Input
-                            placeholder="Search by notification ID, request ID, client ID/name..."
-                            value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            className="flex-1"
-                        />
-                        <Button onClick={handleSearch} size="icon" variant="outline">
-                            <Search className="h-4 w-4" />
-                        </Button>
+                        <div className="relative flex-1">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                placeholder="Search by notification ID, request ID, client ID/name..."
+                                value={searchInput}
+                                onChange={(e) => searchEvents(e.target.value)}
+                                className="pl-9"
+                            />
+                        </div>
                     </PageToolbarSection>
 
                     <PageToolbarSection className="w-full sm:w-auto flex-wrap">
@@ -136,6 +134,7 @@ export default function EventsPage() {
                             <SelectContent>
                                 <SelectItem value="all">All Status</SelectItem>
                                 <SelectItem value="pending">Pending</SelectItem>
+                                <SelectItem value="scheduled">Scheduled</SelectItem>
                                 <SelectItem value="processing">Processing</SelectItem>
                                 <SelectItem value="delivered">Delivered</SelectItem>
                                 <SelectItem value="failed">Failed</SelectItem>
@@ -249,10 +248,10 @@ export default function EventsPage() {
 
                                                 // Get first meaningful value from schema fields (excluding user_id for display preference)
                                                 if (providerMeta?.recipientFields) {
-                                                    const displayField = providerMeta.recipientFields.find(f => 
+                                                    const displayField = providerMeta.recipientFields.find(f =>
                                                         f.name !== 'user_id' && notification.recipient[f.name]
                                                     ) || providerMeta.recipientFields[0];
-                                                    
+
                                                     if (displayField) {
                                                         const value = notification.recipient[displayField.name];
                                                         if (value !== undefined && value !== null && value !== '') {
@@ -265,7 +264,7 @@ export default function EventsPage() {
                                             })()}
                                         </TableCell>
                                         <TableCell>
-                                            <StatusBadge status={notification.status} />
+                                            <StatusBadge status={notification.status} scheduledAt={notification.scheduled_at} />
                                         </TableCell>
                                         <TableCell>{notification.retry_count}</TableCell>
                                         <TableCell className="text-sm text-muted-foreground">

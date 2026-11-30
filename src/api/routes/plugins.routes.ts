@@ -16,8 +16,11 @@ import {
   saveNpmAuth,
   deleteNpmAuth,
 } from '../controllers/plugins.controller.js';
+import { accessControl } from '../middlewares/access_control.middleware.js';
 
 const router = Router();
+
+router.use(accessControl({ type: ['admin'] }));
 
 router.get('/', getPluginsMetadata);
 router.get('/installed', listInstalledPlugins);
