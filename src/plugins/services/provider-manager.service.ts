@@ -659,13 +659,14 @@ export class ProviderManagerService {
     packageName: string,
     newManifest: ProviderManifest,
     newVersion: string
-  ): Promise<Pick<VersionChangeResult, 'reloaded_providers' | 'providers_needing_reconfiguration'>> {
+  ): Promise<Pick<VersionChangeResult, 'reloaded_providers' | 'failed_reload_providers' | 'providers_needing_reconfiguration'>> {
     const reloaded_providers: string[] = [];
+    const failed_reload_providers: string[] = [];
     const providers_needing_reconfiguration: Array<{ id: string; missing_credentials: string[] }> = [];
 
     const providerDocs = await Provider.find({ plugin_name: packageName }).lean();
     if (providerDocs.length === 0) {
-      return { reloaded_providers, providers_needing_reconfiguration };
+      return { reloaded_providers, failed_reload_providers, providers_needing_reconfiguration };
     }
 
     logger.info(`Reconciling ${providerDocs.length} provider(s) for plugin '${packageName}' → v${newVersion}...`);
@@ -693,20 +694,25 @@ export class ProviderManagerService {
           if (doc.enabled) {
             try {
               const freshDoc = await Provider.findOne({ id: doc.id }).lean();
-              if (freshDoc) {
+              if (!freshDoc) {
+                logger.warn(`Provider '${doc.id}' DB updated but could not be re-fetched for reload.`);
+                failed_reload_providers.push(doc.id);
+              } else {
                 ProviderManagerService.invalidateCredentialCache(doc.id);
                 await ProviderManagerService.loadAndRegisterProvider(freshDoc as unknown as provider_document);
+                await PluginSyncService.publish('PROVIDER_UPSERTED', { provider_id: doc.id });
+                reloaded_providers.push(doc.id);
+                logger.success(`Provider '${doc.id}' auto-reconciled and reloaded to plugin v${newVersion}.`);
               }
-              await PluginSyncService.publish('PROVIDER_UPSERTED', { provider_id: doc.id });
             } catch (reloadErr) {
+              failed_reload_providers.push(doc.id);
               logger.warn(`Provider '${doc.id}' DB updated but reload failed — may still use old in-memory instance:`, {
                 error: reloadErr instanceof Error ? reloadErr.message : String(reloadErr),
               });
             }
+          } else {
+            logger.info(`Provider '${doc.id}' is disabled; DB metadata updated to plugin v${newVersion} without loading.`);
           }
-
-          reloaded_providers.push(doc.id);
-          logger.success(`Provider '${doc.id}' auto-reconciled to plugin v${newVersion}.`);
         } else {
           // Incompatible — flag without disabling; keeps serving with old in-memory instance
           await Provider.updateOne(
@@ -736,7 +742,7 @@ export class ProviderManagerService {
       }
     }
 
-    return { reloaded_providers, providers_needing_reconfiguration };
+    return { reloaded_providers, failed_reload_providers, providers_needing_reconfiguration };
   }
 
   /**
@@ -752,6 +758,10 @@ export class ProviderManagerService {
       const providerDoc = await Provider.findOne({ id: provider_id });
 
       if (providerDoc && providerDoc.enabled) {
+        if (providerDoc.needs_reconfiguration) {
+          logger.warn(`Sync: Skipping reload for '${provider_id}' because it still requires reconfiguration.`);
+          return;
+        }
         try {
           await ProviderManagerService.loadAndRegisterProvider(providerDoc.toObject() as provider_document);
         } catch (err) {

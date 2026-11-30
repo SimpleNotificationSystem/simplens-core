@@ -30,7 +30,7 @@ export class PluginManagerService {
     version: string | undefined,
     syncAction: 'PLUGIN_INSTALLED' | 'PLUGIN_VERSION_CHANGED',
     upsert = false
-  ): Promise<{ plugin: plugin_document; reloaded_providers: string[]; providers_needing_reconfiguration: Array<{ id: string; missing_credentials: string[] }> }> {
+  ): Promise<VersionChangeResult> {
     return await PluginSyncService.runWithLock(async () => {
       try {
         installNpmPackage(packageName, version);
@@ -74,6 +74,7 @@ export class PluginManagerService {
 
         // Reconcile providers only on version change, not on fresh install
         let reloaded_providers: string[] = [];
+        let failed_reload_providers: string[] = [];
         let providers_needing_reconfiguration: Array<{ id: string; missing_credentials: string[] }> = [];
         if (syncAction === 'PLUGIN_VERSION_CHANGED') {
           const reconciliation = await ProviderManagerService.reconcileProviders(
@@ -82,10 +83,16 @@ export class PluginManagerService {
             authoritativeVersion
           );
           reloaded_providers = reconciliation.reloaded_providers;
+          failed_reload_providers = reconciliation.failed_reload_providers;
           providers_needing_reconfiguration = reconciliation.providers_needing_reconfiguration;
         }
 
-        return { plugin: plugin!.toObject() as plugin_document, reloaded_providers, providers_needing_reconfiguration };
+        return {
+          plugin: plugin!.toObject() as plugin_document,
+          reloaded_providers,
+          failed_reload_providers,
+          providers_needing_reconfiguration,
+        };
       } catch (err) {
         logger.error(`Failed to process plugin '${packageName}':`, err);
         throw err;
@@ -134,12 +141,7 @@ export class PluginManagerService {
       throw new Error(`Plugin '${packageName}' is not installed.`);
     }
 
-    const result = await this.saveAndBroadcastPlugin(packageName, version, 'PLUGIN_VERSION_CHANGED', false);
-    return {
-      plugin: result.plugin,
-      reloaded_providers: result.reloaded_providers,
-      providers_needing_reconfiguration: result.providers_needing_reconfiguration,
-    };
+    return await this.saveAndBroadcastPlugin(packageName, version, 'PLUGIN_VERSION_CHANGED', false);
   }
 
   /**

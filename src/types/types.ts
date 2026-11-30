@@ -776,6 +776,7 @@ export interface ProviderReconciliationEntry {
 export interface VersionChangeResult {
     plugin: plugin_document;
     reloaded_providers: string[];
+    failed_reload_providers: string[];
     providers_needing_reconfiguration: ProviderReconciliationEntry[];
 }
 

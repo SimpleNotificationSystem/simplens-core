@@ -196,4 +196,28 @@ describe('Plugin Loader Full Coverage', () => {
         mockRoutingFind.mockImplementationOnce(() => { throw new Error('db3'); });
         await loadProvidersFromDatabase();
     });
+
+    it('loadProvidersFromDatabase skips providers that have needs_reconfiguration=true', async () => {
+        mockPluginFind.mockReturnValueOnce({
+            lean: vi.fn().mockResolvedValue([]),
+        });
+        mockProviderFind.mockReturnValueOnce({
+            lean: vi.fn().mockResolvedValue([
+                { id: 'p-ready', needs_reconfiguration: false },
+                { id: 'p-blocked', needs_reconfiguration: true, missing_credentials: ['OAUTH_TOKEN'] },
+            ]),
+        });
+        mockLoadAndRegisterProvider.mockResolvedValueOnce(undefined);
+        mockRoutingFind.mockReturnValueOnce({
+            lean: vi.fn().mockResolvedValue([]),
+        });
+
+        await loadProvidersFromDatabase({ initialize: true });
+
+        expect(mockLoadAndRegisterProvider).toHaveBeenCalledTimes(1);
+        expect(mockLoadAndRegisterProvider).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'p-ready' }),
+            true
+        );
+    });
 });

@@ -425,6 +425,7 @@ export interface VersionChangeResponse {
   message: string;
   plugin: InstalledPlugin;
   reloaded_providers: string[];
+  failed_reload_providers: string[];
   providers_needing_reconfiguration: ProviderReconciliationEntry[];
 }
 

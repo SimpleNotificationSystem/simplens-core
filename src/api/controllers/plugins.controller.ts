@@ -154,6 +154,7 @@ export const changePluginVersion = async (req: Request, res: Response): Promise<
       message: `Plugin '${packageName}' changed to version '${version}'`,
       plugin: result.plugin,
       reloaded_providers: result.reloaded_providers,
+      failed_reload_providers: result.failed_reload_providers,
       providers_needing_reconfiguration: result.providers_needing_reconfiguration,
     });
   } catch (err: unknown) {

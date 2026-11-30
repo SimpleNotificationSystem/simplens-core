@@ -244,14 +244,21 @@ export function InstalledPluginsTab() {
     try {
       const result = await pluginService.changeVersion(selectedPlugin.name, targetVersion.trim());
       const reloadedCount = result.reloaded_providers.length;
+      const failedReloadCount = result.failed_reload_providers?.length ?? 0;
       const needsReconfCount = result.providers_needing_reconfiguration.length;
 
       if (reloadedCount > 0 || needsReconfCount > 0) {
         toast.success(
           `Plugin updated. ${reloadedCount} provider(s) auto-reloaded.${needsReconfCount > 0 ? ` ${needsReconfCount} provider(s) need reconfiguration.` : ""}`
         );
-      } else {
+      } else if (failedReloadCount === 0) {
         toast.success(`Plugin '${selectedPlugin.name}' updated to ${targetVersion.trim()}`);
+      }
+
+      if (failedReloadCount > 0) {
+        toast.warning(
+          `${failedReloadCount} provider(s) failed to reload and may still use the previous in-memory instance: ${result.failed_reload_providers.join(", ")}`
+        );
       }
 
       setVersionModalOpen(false);
