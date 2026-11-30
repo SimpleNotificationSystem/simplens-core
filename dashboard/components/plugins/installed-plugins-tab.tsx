@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import useSWR from "swr";
-import { pluginService } from "@/lib/api-client";
-import type { InstalledPlugin, PluginCatalogItem, InstallPluginPayload, NpmAuthStatus } from "@/lib/types";
+import useSWR, { useSWRConfig } from "swr";
+import { pluginService, providerService } from "@/lib/api-client";
+import type { InstalledPlugin, PluginCatalogItem, InstallPluginPayload, NpmAuthStatus, VersionChangeResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,7 @@ import { toast } from "sonner";
 import { toCamelCase, truncateLongDescriptions } from "@/lib/utils";
 
 export function InstalledPluginsTab() {
+  const { mutate: globalMutate } = useSWRConfig();
   const { data, error, isLoading, mutate } = useSWR<{ plugins: InstalledPlugin[] }>(
     "/api/plugins/installed",
     () => pluginService.listInstalled()
@@ -133,6 +134,13 @@ export function InstalledPluginsTab() {
   const [selectedPlugin, setSelectedPlugin] = useState<InstalledPlugin | null>(null);
   const [targetVersion, setTargetVersion] = useState("");
   const [updatingVersion, setUpdatingVersion] = useState(false);
+
+  // Reconfiguration modal state (opened after a version change when providers need new credentials)
+  const [reconfData, setReconfData] = useState<VersionChangeResponse["providers_needing_reconfiguration"] | null>(null);
+  const [reconfStep, setReconfStep] = useState(0);
+  const [reconfCredentials, setReconfCredentials] = useState<Record<string, string>>({});
+  const [savingReconf, setSavingReconf] = useState(false);
+  const [reconfModalOpen, setReconfModalOpen] = useState(false);
 
   const [uninstallDialogOpen, setUninstallDialogOpen] = useState(false);
   const [pluginToUninstall, setPluginToUninstall] = useState<string | null>(null);
@@ -234,17 +242,62 @@ export function InstalledPluginsTab() {
 
     setUpdatingVersion(true);
     try {
-      await pluginService.changeVersion(selectedPlugin.name, targetVersion.trim());
-      toast.success(`Plugin '${selectedPlugin.name}' updated to ${targetVersion.trim()}`);
+      const result = await pluginService.changeVersion(selectedPlugin.name, targetVersion.trim());
+      const reloadedCount = result.reloaded_providers.length;
+      const needsReconfCount = result.providers_needing_reconfiguration.length;
+
+      if (reloadedCount > 0 || needsReconfCount > 0) {
+        toast.success(
+          `Plugin updated. ${reloadedCount} provider(s) auto-reloaded.${needsReconfCount > 0 ? ` ${needsReconfCount} provider(s) need reconfiguration.` : ""}`
+        );
+      } else {
+        toast.success(`Plugin '${selectedPlugin.name}' updated to ${targetVersion.trim()}`);
+      }
+
       setVersionModalOpen(false);
       setSelectedPlugin(null);
       setTargetVersion("");
       mutate();
+      globalMutate("/api/providers");
+
+      if (needsReconfCount > 0) {
+        setReconfData(result.providers_needing_reconfiguration);
+        setReconfStep(0);
+        setReconfCredentials({});
+        setReconfModalOpen(true);
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to change plugin version";
       toast.error(message);
     } finally {
       setUpdatingVersion(false);
+    }
+  };
+
+  const handleSaveReconfStep = async () => {
+    if (!reconfData) return;
+    const current = reconfData[reconfStep];
+    setSavingReconf(true);
+    try {
+      const existing = await providerService.get(current.id, true);
+      const mergedCredentials = {
+        ...(existing.provider.decrypted_credentials || {}),
+        ...reconfCredentials,
+      };
+      await providerService.update(current.id, { credentials: mergedCredentials });
+      toast.success(`Provider '${current.id}' reconfigured.`);
+      globalMutate("/api/providers");
+      if (reconfStep < reconfData.length - 1) {
+        setReconfStep(reconfStep + 1);
+        setReconfCredentials({});
+      } else {
+        setReconfModalOpen(false);
+        setReconfData(null);
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update provider");
+    } finally {
+      setSavingReconf(false);
     }
   };
 
@@ -909,6 +962,80 @@ export function InstalledPluginsTab() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Provider Reconfiguration Modal — opened after a plugin version upgrade that adds new required credentials */}
+      <Dialog open={reconfModalOpen} onOpenChange={(open) => { if (!open) { setReconfModalOpen(false); setReconfData(null); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Reconfigure providers — Step {reconfStep + 1} of {reconfData?.length ?? 1}
+            </DialogTitle>
+            <DialogDescription>
+              The plugin was upgraded and new required credentials were added. Fill in the missing credentials below.
+            </DialogDescription>
+          </DialogHeader>
+          {reconfData && reconfData[reconfStep] && (
+            <div className="space-y-4 py-2">
+              <div className="p-3 bg-muted/40 rounded-lg text-xs space-y-1">
+                <div><span className="font-semibold">Provider ID:</span> {reconfData[reconfStep].id}</div>
+              </div>
+              <div className="space-y-3">
+                {reconfData[reconfStep].missing_credentials.map((field) => (
+                  <div key={field} className="space-y-1.5">
+                    <Label htmlFor={`reconf-${field}`}>
+                      {field} <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id={`reconf-${field}`}
+                      type="password"
+                      placeholder={`Enter value for ${field}`}
+                      value={reconfCredentials[field] ?? ""}
+                      onChange={(e) => setReconfCredentials({ ...reconfCredentials, [field]: e.target.value })}
+                    />
+                    <p className="text-xs text-muted-foreground">New required credential added in this plugin version.</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2 flex-wrap">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => { setReconfModalOpen(false); setReconfData(null); }}
+              disabled={savingReconf}
+            >
+              Skip all
+            </Button>
+            {reconfData && reconfStep < reconfData.length - 1 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => { setReconfStep(reconfStep + 1); setReconfCredentials({}); }}
+                disabled={savingReconf}
+              >
+                Skip this provider
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveReconfStep}
+              disabled={
+                savingReconf ||
+                !reconfData ||
+                reconfData[reconfStep]?.missing_credentials.some((f) => !reconfCredentials[f]?.trim())
+              }
+              className="gap-1.5"
+            >
+              {savingReconf && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {reconfStep < (reconfData?.length ?? 1) - 1 ? "Save & Continue" : "Save & Finish"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

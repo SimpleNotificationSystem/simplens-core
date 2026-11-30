@@ -144,10 +144,18 @@ describe('Plugins Controller Unit Tests', () => {
         await changePluginVersion({ body: {} } as Request, res1);
         expect(res1.status).toHaveBeenCalledWith(400);
 
-        mockChangePluginVersion.mockResolvedValueOnce({ name: 'simplens-plugin-test', version: '2.0.0' });
+        mockChangePluginVersion.mockResolvedValueOnce({
+            plugin: { name: 'simplens-plugin-test', version: '2.0.0' },
+            reloaded_providers: ['prov-1'],
+            providers_needing_reconfiguration: [],
+        });
         const res2 = createRes();
         await changePluginVersion({ body: { package: 'simplens-plugin-test', version: '2.0.0' } } as Request, res2);
-        expect(res2.json).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('2.0.0') }));
+        expect(res2.json).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('2.0.0'),
+            reloaded_providers: ['prov-1'],
+            providers_needing_reconfiguration: [],
+        }));
 
         mockChangePluginVersion.mockRejectedValueOnce(new Error('fail'));
         const res3 = createRes();

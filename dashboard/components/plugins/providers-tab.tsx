@@ -936,7 +936,19 @@ export function ProvidersTab() {
               <CardContent className="p-5 space-y-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1 min-w-0">
-                    <h3 className="font-semibold text-base truncate">{p.id}</h3>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-semibold text-base truncate">{p.id}</h3>
+                      {p.needs_reconfiguration && (
+                        <Badge
+                          variant="destructive"
+                          className="text-xs gap-1 shrink-0"
+                          title={`Missing credentials: ${p.missing_credentials?.join(", ")}`}
+                        >
+                          <AlertTriangle className="h-3 w-3" />
+                          Needs config
+                        </Badge>
+                      )}
+                    </div>
                     <p className="text-xs font-mono text-muted-foreground truncate">
                       {p.plugin_name}
                     </p>
@@ -1066,16 +1078,30 @@ export function ProvidersTab() {
                   </div>
                 </>
               ) : (
-                <div className="p-3 bg-muted/40 rounded-lg text-xs space-y-1">
-                  <div>
-                    <span className="font-semibold">Provider ID:</span> {editingProvider.id}
+                <div className="space-y-2">
+                  <div className="p-3 bg-muted/40 rounded-lg text-xs space-y-1">
+                    <div>
+                      <span className="font-semibold">Provider ID:</span> {editingProvider.id}
+                    </div>
+                    <div>
+                      <span className="font-semibold">Plugin:</span> {editingProvider.plugin_name}
+                    </div>
+                    <div>
+                      <span className="font-semibold">Channel:</span> {editingProvider.channel}
+                    </div>
                   </div>
-                  <div>
-                    <span className="font-semibold">Plugin:</span> {editingProvider.plugin_name}
-                  </div>
-                  <div>
-                    <span className="font-semibold">Channel:</span> {editingProvider.channel}
-                  </div>
+                  {editingProvider.needs_reconfiguration && (
+                    <div className="flex items-start gap-2 p-3 rounded-lg border border-destructive/40 bg-destructive/5 text-xs text-destructive">
+                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div className="font-semibold">Reconfiguration required</div>
+                        <div>
+                          New credentials added in the latest plugin version are missing:{" "}
+                          <span className="font-mono">{editingProvider.missing_credentials?.join(", ")}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

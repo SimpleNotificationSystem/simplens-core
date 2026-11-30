@@ -66,9 +66,14 @@ vi.mock('@src/plugins/sync/plugin-sync.service.js', () => ({
 }));
 
 const mockClearCachedCredentials = vi.fn();
+const mockReconcileProviders = vi.fn().mockResolvedValue({
+    reloaded_providers: [],
+    providers_needing_reconfiguration: [],
+});
 vi.mock('@src/plugins/services/provider-manager.service.js', () => ({
     ProviderManagerService: {
         clearCachedCredentials: (...args: unknown[]) => mockClearCachedCredentials(...args),
+        reconcileProviders: (...args: unknown[]) => mockReconcileProviders(...args),
     },
 }));
 
@@ -128,7 +133,9 @@ describe('PluginManagerService Full Coverage', () => {
         });
 
         const updated = await PluginManagerService.changePluginVersion('pkg', '2.0.0');
-        expect(updated.version).toBe('2.0.0');
+        expect(updated.plugin.version).toBe('2.0.0');
+        expect(updated.reloaded_providers).toEqual([]);
+        expect(updated.providers_needing_reconfiguration).toEqual([]);
         expect(mockPublish).toHaveBeenCalledWith('PLUGIN_VERSION_CHANGED', { plugin_name: 'pkg', version: '2.0.0' });
     });
 

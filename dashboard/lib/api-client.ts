@@ -38,6 +38,7 @@ import {
   StorageProviderConfig,
   StorageProviderMeta,
   StorageStatus,
+  VersionChangeResponse,
 } from './types';
 
 export class ApiError extends Error {
@@ -187,7 +188,7 @@ export const pluginService = {
     const body = typeof payload === 'string' ? { package: payload, version } : payload;
     return apiClient.post('/api/plugins/install', body);
   },
-  changeVersion: (packageName: string, version: string): Promise<{ message: string; plugin: InstalledPlugin }> =>
+  changeVersion: (packageName: string, version: string): Promise<VersionChangeResponse> =>
     apiClient.put('/api/plugins/version', { package: packageName, version }),
   uninstall: (packageName: string): Promise<{ message: string }> =>
     apiClient.delete(`/api/plugins/${encodeURIComponent(packageName)}`),

@@ -149,10 +149,12 @@ export const changePluginVersion = async (req: Request, res: Response): Promise<
 
     const { package: packageName, version } = validation.data;
 
-    const plugin = await PluginManagerService.changePluginVersion(packageName.trim(), version.trim());
+    const result = await PluginManagerService.changePluginVersion(packageName.trim(), version.trim());
     res.json({
       message: `Plugin '${packageName}' changed to version '${version}'`,
-      plugin
+      plugin: result.plugin,
+      reloaded_providers: result.reloaded_providers,
+      providers_needing_reconfiguration: result.providers_needing_reconfiguration,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
