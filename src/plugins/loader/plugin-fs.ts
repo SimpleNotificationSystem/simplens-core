@@ -5,7 +5,7 @@
  * and npm package installation/uninstallation.
  */
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { spawnSync } from 'child_process';
 import { pathToFileURL } from 'url';
@@ -167,6 +167,33 @@ export function instantiateFromModule(
 }
 
 /**
+ * Build a cache-busting query string for a plugin's ESM file URL so that
+ * version changes or reinstalls at the same path bypass Node's ESM module cache,
+ * while repeated imports of an unchanged installation reuse the cached module.
+ */
+function getPluginCacheBuster(pluginPath: string, entryFile: string): string {
+  const parts: string[] = [];
+  const pkgJsonPath = join(pluginPath, 'package.json');
+  if (existsSync(pkgJsonPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgJsonPath, 'utf-8'));
+      if (pkg.version) {
+        parts.push(`v=${encodeURIComponent(String(pkg.version))}`);
+      }
+    } catch {
+      // Ignore malformed package.json here; extractPackageManifest validates it
+    }
+  }
+  try {
+    const stat = statSync(entryFile);
+    parts.push(`c=${Math.trunc(stat.ctimeMs)}`);
+  } catch {
+    // Fallback if statSync is unavailable or entryFile cannot be stat'd
+  }
+  return parts.length > 0 ? `?${parts.join('&')}` : '';
+}
+
+/**
  * Dynamically import a provider package and instantiate
  */
 export async function importAndInstantiateProvider(packageName: string): Promise<SimpleNSProvider> {
@@ -175,7 +202,8 @@ export async function importAndInstantiateProvider(packageName: string): Promise
     if (existsSync(pluginPath)) {
       logger.debug(`Loading from plugins directory: ${packageName}`);
       const entryFile = resolvePackageEntry(pluginPath);
-      const pluginUrl = pathToFileURL(entryFile).href;
+      const cacheBuster = getPluginCacheBuster(pluginPath, entryFile);
+      const pluginUrl = `${pathToFileURL(entryFile).href}${cacheBuster}`;
       const module = (await import(pluginUrl)) as Record<string, unknown>;
       return instantiateFromModule(module, packageName);
     }
