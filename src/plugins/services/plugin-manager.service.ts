@@ -16,20 +16,21 @@ import {
 } from '@src/plugins/loader/plugin-fs.js';
 import { PluginSyncService } from '@src/plugins/sync/plugin-sync.service.js';
 import { ProviderManagerService } from '@src/plugins/services/provider-manager.service.js';
-import type { plugin_document, ProviderManifest, install_plugin_payload } from '@src/types/types.js';
+import type { plugin_document, ProviderManifest, install_plugin_payload, VersionChangeResult } from '@src/types/types.js';
 import { NpmAuthService, extractScope } from './npm-auth.service.js';
 import { pluginLoaderLogger as logger } from '@src/workers/utils/logger.js';
 
 export class PluginManagerService {
   /**
-   * Helper to install package, extract manifest, upsert/update Plugin record, and broadcast sync event
+   * Helper to install package, extract manifest, upsert/update Plugin record, and broadcast sync event.
+   * When called for a version change, also reconciles existing providers.
    */
   private static async saveAndBroadcastPlugin(
     packageName: string,
     version: string | undefined,
     syncAction: 'PLUGIN_INSTALLED' | 'PLUGIN_VERSION_CHANGED',
     upsert = false
-  ): Promise<plugin_document> {
+  ): Promise<VersionChangeResult> {
     return await PluginSyncService.runWithLock(async () => {
       try {
         installNpmPackage(packageName, version);
@@ -70,7 +71,28 @@ export class PluginManagerService {
         logger.success(
           `Plugin '${packageName}' ${upsert ? '@' + authoritativeVersion + ' installed' : 'updated to version ' + authoritativeVersion} successfully.`
         );
-        return plugin!.toObject() as plugin_document;
+
+        // Reconcile providers only on version change, not on fresh install
+        let reloaded_providers: string[] = [];
+        let failed_reload_providers: string[] = [];
+        let providers_needing_reconfiguration: Array<{ id: string; missing_credentials: string[] }> = [];
+        if (syncAction === 'PLUGIN_VERSION_CHANGED') {
+          const reconciliation = await ProviderManagerService.reconcileProviders(
+            packageName,
+            manifest,
+            authoritativeVersion
+          );
+          reloaded_providers = reconciliation.reloaded_providers;
+          failed_reload_providers = reconciliation.failed_reload_providers;
+          providers_needing_reconfiguration = reconciliation.providers_needing_reconfiguration;
+        }
+
+        return {
+          plugin: plugin!.toObject() as plugin_document,
+          reloaded_providers,
+          failed_reload_providers,
+          providers_needing_reconfiguration,
+        };
       } catch (err) {
         logger.error(`Failed to process plugin '${packageName}':`, err);
         throw err;
@@ -101,7 +123,8 @@ export class PluginManagerService {
     }
 
     logger.info(`Installing plugin package '${packageName}' (version: ${version || 'latest'})...`);
-    return this.saveAndBroadcastPlugin(packageName, version, 'PLUGIN_INSTALLED', true);
+    const result = await this.saveAndBroadcastPlugin(packageName, version, 'PLUGIN_INSTALLED', true);
+    return result.plugin;
   }
 
   /**
@@ -110,7 +133,7 @@ export class PluginManagerService {
   public static async changePluginVersion(
     packageName: string,
     version: string
-  ): Promise<plugin_document> {
+  ): Promise<VersionChangeResult> {
     logger.info(`Changing version of plugin '${packageName}' to '${version}'...`);
 
     const existing = await Plugin.findOne({ name: packageName });
@@ -118,7 +141,7 @@ export class PluginManagerService {
       throw new Error(`Plugin '${packageName}' is not installed.`);
     }
 
-    return this.saveAndBroadcastPlugin(packageName, version, 'PLUGIN_VERSION_CHANGED', false);
+    return await this.saveAndBroadcastPlugin(packageName, version, 'PLUGIN_VERSION_CHANGED', false);
   }
 
   /**

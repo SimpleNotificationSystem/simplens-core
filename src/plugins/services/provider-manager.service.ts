@@ -24,6 +24,8 @@ import type {
   SimpleNSProvider,
   encrypted_credentials,
   FileAttachmentConfig,
+  VersionChangeResult,
+  ProviderManifest,
 } from '@src/types/types.js';
 import { resolveFileAttachmentConfig } from '@src/types/schemas.js';
 import { pluginLoaderLogger as logger } from '@src/workers/utils/logger.js';
@@ -114,6 +116,7 @@ export class ProviderManagerService {
       enabled: data.enabled !== false,
       credentials: encryptedCredentials,
       options: finalOptions,
+      plugin_version: plugin.version,
     });
 
     // If enabled, load into current process registry
@@ -158,6 +161,9 @@ export class ProviderManagerService {
       enabled: providerDoc.enabled,
       options: providerDoc.options as ProviderOptions | undefined,
       credentials_configured: true,
+      plugin_version: providerDoc.plugin_version as string | undefined,
+      needs_reconfiguration: (providerDoc.needs_reconfiguration as boolean | undefined) ?? false,
+      missing_credentials: (providerDoc.missing_credentials as string[] | undefined) ?? [],
       created_at: providerDoc.created_at,
       updated_at: providerDoc.updated_at,
     };
@@ -204,6 +210,29 @@ export class ProviderManagerService {
     if (updates.credentials && Object.keys(updates.credentials).length > 0) {
       providerDoc.credentials = await encryptCredentials(updates.credentials);
       ProviderManagerService.invalidateCredentialCache(id);
+
+      // If new credentials were provided, check whether the provider is now fully configured
+      if ((providerDoc.needs_reconfiguration as boolean | undefined)) {
+        try {
+          const plugin = await Plugin.findOne({ name: providerDoc.plugin_name }).lean();
+          if (plugin) {
+            const decryptedNew = await decryptCredentials(providerDoc.credentials);
+            const stillMissing = (plugin.manifest.requiredCredentials || []).filter(
+              (k: string) => !decryptedNew[k] || decryptedNew[k].trim() === ''
+            );
+            if (stillMissing.length === 0) {
+              providerDoc.needs_reconfiguration = false;
+              providerDoc.missing_credentials = [];
+              providerDoc.plugin_version = plugin.version;
+              logger.info(`Provider '${id}' reconfiguration satisfied — clearing flag.`);
+            }
+          }
+        } catch (checkErr) {
+          logger.warn(`Failed to re-check reconfiguration status for provider '${id}':`, {
+            error: checkErr instanceof Error ? checkErr.message : String(checkErr),
+          });
+        }
+      }
     }
 
     await providerDoc.save();
@@ -276,6 +305,9 @@ export class ProviderManagerService {
       enabled: providerDoc.enabled,
       options: providerDoc.options as Record<string, unknown> | undefined,
       credentials_configured: true,
+      plugin_version: providerDoc.plugin_version as string | undefined,
+      needs_reconfiguration: (providerDoc.needs_reconfiguration as boolean | undefined) ?? false,
+      missing_credentials: (providerDoc.missing_credentials as string[] | undefined) ?? [],
       created_at: providerDoc.created_at,
       updated_at: providerDoc.updated_at,
     };
@@ -376,6 +408,9 @@ export class ProviderManagerService {
       enabled: p.enabled,
       options: p.options as ProviderOptions | undefined,
       credentials_configured: !!p.credentials?.encrypted_data,
+      plugin_version: p.plugin_version as string | undefined,
+      needs_reconfiguration: (p.needs_reconfiguration as boolean | undefined) ?? false,
+      missing_credentials: (p.missing_credentials as string[] | undefined) ?? [],
       created_at: p.created_at,
       updated_at: p.updated_at,
     }));
@@ -405,6 +440,9 @@ export class ProviderManagerService {
       options: providerDoc.options as ProviderOptions | undefined,
       credentials_configured: !!providerDoc.credentials?.encrypted_data,
       decrypted_credentials: decrypted,
+      plugin_version: providerDoc.plugin_version as string | undefined,
+      needs_reconfiguration: (providerDoc.needs_reconfiguration as boolean | undefined) ?? false,
+      missing_credentials: (providerDoc.missing_credentials as string[] | undefined) ?? [],
       created_at: providerDoc.created_at,
       updated_at: providerDoc.updated_at,
     };
@@ -612,6 +650,102 @@ export class ProviderManagerService {
   }
 
   /**
+   * Reconcile all providers of a plugin after a version change.
+   * Compatible providers (all requiredCredentials present) are auto-reloaded into PluginRegistry.
+   * Incompatible providers (missing new required credentials) are flagged with needs_reconfiguration=true
+   * but kept running in memory with the old in-process module.
+   */
+  public static async reconcileProviders(
+    packageName: string,
+    newManifest: ProviderManifest,
+    newVersion: string
+  ): Promise<Pick<VersionChangeResult, 'reloaded_providers' | 'failed_reload_providers' | 'providers_needing_reconfiguration'>> {
+    const reloaded_providers: string[] = [];
+    const failed_reload_providers: string[] = [];
+    const providers_needing_reconfiguration: Array<{ id: string; missing_credentials: string[] }> = [];
+
+    const providerDocs = await Provider.find({ plugin_name: packageName }).lean();
+    if (providerDocs.length === 0) {
+      return { reloaded_providers, failed_reload_providers, providers_needing_reconfiguration };
+    }
+
+    logger.info(`Reconciling ${providerDocs.length} provider(s) for plugin '${packageName}' → v${newVersion}...`);
+
+    for (const doc of providerDocs) {
+      try {
+        const credentials = await ProviderManagerService.getOrDecryptCredentials(doc.id, doc.credentials as unknown as encrypted_credentials);
+        const missingKeys = (newManifest.requiredCredentials || []).filter(
+          (k) => !credentials[k] || credentials[k].trim() === ''
+        );
+
+        if (missingKeys.length === 0) {
+          // Compatible — update version flag and hot-swap in PluginRegistry
+          await Provider.updateOne(
+            { id: doc.id },
+            {
+              $set: {
+                plugin_version: newVersion,
+                needs_reconfiguration: false,
+                missing_credentials: [],
+              },
+            }
+          );
+
+          if (doc.enabled) {
+            try {
+              const freshDoc = await Provider.findOne({ id: doc.id }).lean();
+              if (!freshDoc) {
+                logger.warn(`Provider '${doc.id}' DB updated but could not be re-fetched for reload.`);
+                failed_reload_providers.push(doc.id);
+              } else {
+                ProviderManagerService.invalidateCredentialCache(doc.id);
+                await ProviderManagerService.loadAndRegisterProvider(freshDoc as unknown as provider_document);
+                await PluginSyncService.publish('PROVIDER_UPSERTED', { provider_id: doc.id });
+                reloaded_providers.push(doc.id);
+                logger.success(`Provider '${doc.id}' auto-reconciled and reloaded to plugin v${newVersion}.`);
+              }
+            } catch (reloadErr) {
+              failed_reload_providers.push(doc.id);
+              logger.warn(`Provider '${doc.id}' DB updated but reload failed — may still use old in-memory instance:`, {
+                error: reloadErr instanceof Error ? reloadErr.message : String(reloadErr),
+              });
+            }
+          } else {
+            logger.info(`Provider '${doc.id}' is disabled; DB metadata updated to plugin v${newVersion} without loading.`);
+          }
+        } else {
+          // Incompatible — flag without disabling; keeps serving with old in-memory instance
+          await Provider.updateOne(
+            { id: doc.id },
+            {
+              $set: {
+                needs_reconfiguration: true,
+                missing_credentials: missingKeys,
+              },
+            }
+          );
+
+          await PluginSyncService.publish('PROVIDER_NEEDS_RECONFIG', {
+            provider_id: doc.id,
+            missing_credentials: missingKeys,
+          });
+
+          providers_needing_reconfiguration.push({ id: doc.id, missing_credentials: missingKeys });
+          logger.warn(
+            `Provider '${doc.id}' needs reconfiguration after plugin upgrade — missing: ${missingKeys.join(', ')}`
+          );
+        }
+      } catch (err) {
+        logger.error(`Failed to reconcile provider '${doc.id}' during plugin version change:`, {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    return { reloaded_providers, failed_reload_providers, providers_needing_reconfiguration };
+  }
+
+  /**
    * Register remote synchronization handlers with Redis Pub/Sub
    */
   public static registerSyncHandlers(): void {
@@ -624,6 +758,10 @@ export class ProviderManagerService {
       const providerDoc = await Provider.findOne({ id: provider_id });
 
       if (providerDoc && providerDoc.enabled) {
+        if (providerDoc.needs_reconfiguration) {
+          logger.warn(`Sync: Skipping reload for '${provider_id}' because it still requires reconfiguration.`);
+          return;
+        }
         try {
           await ProviderManagerService.loadAndRegisterProvider(providerDoc.toObject() as provider_document);
         } catch (err) {

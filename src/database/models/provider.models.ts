@@ -51,6 +51,18 @@ const provider_schema = new mongoose.Schema<provider_document>(
       type: mongoose.Schema.Types.Mixed,
       default: {},
     },
+    plugin_version: {
+      type: String,
+    },
+    needs_reconfiguration: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    missing_credentials: {
+      type: [String],
+      default: [],
+    },
   },
   {
     timestamps: {

@@ -251,6 +251,13 @@ export async function loadProvidersFromDatabase(options: { initialize?: boolean 
         logger.info(`Found ${providers.length} enabled provider(s) in MongoDB.`);
 
         for (const providerDoc of providers) {
+            if (providerDoc.needs_reconfiguration) {
+                const missingList = Array.isArray(providerDoc.missing_credentials) && providerDoc.missing_credentials.length > 0
+                    ? ` (missing: ${providerDoc.missing_credentials.join(', ')})`
+                    : '';
+                logger.warn(`Skipping provider '${providerDoc.id}' at startup: requires reconfiguration${missingList}.`);
+                continue;
+            }
             try {
                 await ProviderManagerService.loadAndRegisterProvider(
                     providerDoc as unknown as provider_document,

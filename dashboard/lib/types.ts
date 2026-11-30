@@ -409,8 +409,24 @@ export interface ProviderDto {
   };
   credentials_configured: boolean;
   decrypted_credentials?: Record<string, string>;
+  plugin_version?: string;
+  needs_reconfiguration?: boolean;
+  missing_credentials?: string[];
   created_at?: string;
   updated_at?: string;
+}
+
+export interface ProviderReconciliationEntry {
+  id: string;
+  missing_credentials: string[];
+}
+
+export interface VersionChangeResponse {
+  message: string;
+  plugin: InstalledPlugin;
+  reloaded_providers: string[];
+  failed_reload_providers: string[];
+  providers_needing_reconfiguration: ProviderReconciliationEntry[];
 }
 
 export interface ChannelRoutingDto {

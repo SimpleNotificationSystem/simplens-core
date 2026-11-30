@@ -10,6 +10,7 @@ import ChannelRouting from '../../../src/database/models/channel-routing.models.
 import { PluginRegistry } from '../../../src/plugins/loader/registry.js';
 import * as pluginFs from '../../../src/plugins/loader/plugin-fs.js';
 import { PluginSyncService } from '../../../src/plugins/sync/plugin-sync.service.js';
+import { ProviderManagerService } from '../../../src/plugins/services/provider-manager.service.js';
 
 describe('PluginManagerService', () => {
   beforeEach(() => {
@@ -120,6 +121,11 @@ describe('PluginManagerService', () => {
         }),
       };
       vi.spyOn(Plugin, 'findOneAndUpdate').mockResolvedValue(updatedDoc as any);
+      const reconcileSpy = vi.spyOn(ProviderManagerService, 'reconcileProviders').mockResolvedValue({
+        reloaded_providers: ['mock-1'],
+        failed_reload_providers: [],
+        providers_needing_reconfiguration: [],
+      });
 
       const result = await PluginManagerService.changePluginVersion('@simplens/mock', '3.0.0');
 
@@ -127,7 +133,51 @@ describe('PluginManagerService', () => {
         plugin_name: '@simplens/mock',
         version: '3.0.0',
       });
-      expect(result.version).toBe('3.0.0');
+      expect(reconcileSpy).toHaveBeenCalledWith(
+        '@simplens/mock',
+        expect.objectContaining({ name: '@simplens/mock', version: '3.0.0' }),
+        '3.0.0'
+      );
+      expect(result.plugin.version).toBe('3.0.0');
+      expect(result.reloaded_providers).toEqual(['mock-1']);
+      expect(result.failed_reload_providers).toEqual([]);
+      expect(result.providers_needing_reconfiguration).toEqual([]);
+    });
+
+    it('should surface providers needing reconfiguration from reconcileProviders', async () => {
+      vi.spyOn(Plugin, 'findOne').mockResolvedValue({ name: '@simplens/mock' } as any);
+      vi.spyOn(pluginFs, 'installNpmPackage').mockReturnValue(undefined);
+      vi.spyOn(pluginFs, 'extractPackageManifest').mockResolvedValue({
+        manifest: {
+          name: '@simplens/mock',
+          displayName: 'Mock Provider',
+          version: '3.1.0',
+          channel: 'mock',
+          description: 'Mock plugin v3.1',
+          requiredCredentials: ['API_KEY', 'NEW_SECRET'],
+        },
+        version: '3.1.0',
+      });
+      vi.spyOn(Plugin, 'findOneAndUpdate').mockResolvedValue({
+        name: '@simplens/mock',
+        version: '3.1.0',
+        toObject: () => ({ name: '@simplens/mock', version: '3.1.0' }),
+      } as any);
+      vi.spyOn(ProviderManagerService, 'reconcileProviders').mockResolvedValue({
+        reloaded_providers: ['mock-ok'],
+        failed_reload_providers: ['mock-failed-reload'],
+        providers_needing_reconfiguration: [
+          { id: 'mock-stale', missing_credentials: ['NEW_SECRET'] },
+        ],
+      });
+
+      const result = await PluginManagerService.changePluginVersion('@simplens/mock', '3.1.0');
+
+      expect(result.reloaded_providers).toEqual(['mock-ok']);
+      expect(result.failed_reload_providers).toEqual(['mock-failed-reload']);
+      expect(result.providers_needing_reconfiguration).toEqual([
+        { id: 'mock-stale', missing_credentials: ['NEW_SECRET'] },
+      ]);
     });
   });
 

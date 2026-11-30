@@ -884,7 +884,10 @@ export const providerSchema = z.object({
     channel: z.string().min(1),
     enabled: z.boolean().default(true),
     credentials: encryptedCredentialsSchema,
-  options: providerConfigOptionsSchema.optional(),
+    options: providerConfigOptionsSchema.optional(),
+    plugin_version: z.string().optional(),
+    needs_reconfiguration: z.boolean().default(false),
+    missing_credentials: z.array(z.string()).default([]),
     created_at: z.coerce.date().optional(),
     updated_at: z.coerce.date().optional(),
 });

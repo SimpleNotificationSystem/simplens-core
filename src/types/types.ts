@@ -538,6 +538,10 @@ export interface ProviderResponseDto {
     enabled: boolean;
     options?: ProviderOptions;
     credentials_configured: boolean;
+    decrypted_credentials?: Record<string, string>;
+    plugin_version?: string;
+    needs_reconfiguration?: boolean;
+    missing_credentials?: string[];
     created_at?: Date;
     updated_at?: Date;
 }
@@ -550,7 +554,8 @@ export type PluginSyncAction =
     | 'PROVIDER_DELETED'
     | 'CHANNEL_ROUTING_UPDATED'
     | 'SYSTEM_RELOAD'
-    | 'NPM_AUTH_UPDATED';
+    | 'NPM_AUTH_UPDATED'
+    | 'PROVIDER_NEEDS_RECONFIG';
 
 export interface PluginSyncPayload {
     plugin_name?: string;
@@ -762,6 +767,18 @@ export type npm_package_name = z.infer<typeof npmPackageNameSchema>;
 export type npm_package_version = z.infer<typeof npmPackageVersionSchema>;
 export type change_plugin_version_payload = z.infer<typeof changePluginVersionSchema>;
 export type uninstall_plugin_payload = z.infer<typeof uninstallPluginSchema>;
+
+export interface ProviderReconciliationEntry {
+    id: string;
+    missing_credentials: string[];
+}
+
+export interface VersionChangeResult {
+    plugin: plugin_document;
+    reloaded_providers: string[];
+    failed_reload_providers: string[];
+    providers_needing_reconfiguration: ProviderReconciliationEntry[];
+}
 
 // ============================================================================
 // API KEY & ADMIN AUTH TYPES

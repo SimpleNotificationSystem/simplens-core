@@ -259,6 +259,34 @@ describe('Plugins API Integration', () => {
     });
   });
 
+  describe('PUT /api/plugins/version', () => {
+    it('should return plugin and provider reconciliation summary', async () => {
+      const mockPlugin = {
+        name: '@simplens/nodemailer-gmail',
+        version: '1.0.10',
+        status: 'installed',
+      };
+      vi.mocked(PluginManagerService.changePluginVersion).mockResolvedValue({
+        plugin: mockPlugin as any,
+        reloaded_providers: ['gmail-primary'],
+        providers_needing_reconfiguration: [
+          { id: 'gmail-secondary', missing_credentials: ['OAUTH_REFRESH_TOKEN'] },
+        ],
+      });
+
+      const res = await request(app)
+        .put('/api/plugins/version')
+        .send({ package: '@simplens/nodemailer-gmail', version: '1.0.10' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.plugin).toEqual(mockPlugin);
+      expect(res.body.reloaded_providers).toEqual(['gmail-primary']);
+      expect(res.body.providers_needing_reconfiguration).toEqual([
+        { id: 'gmail-secondary', missing_credentials: ['OAUTH_REFRESH_TOKEN'] },
+      ]);
+    });
+  });
+
   describe('DELETE /api/plugins/:package', () => {
     it('should uninstall a plugin', async () => {
       vi.mocked(PluginManagerService.uninstallPlugin).mockResolvedValue(undefined);

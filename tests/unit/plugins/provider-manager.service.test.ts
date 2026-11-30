@@ -492,4 +492,242 @@ describe('ProviderManagerService', () => {
       expect(config?.maxCount).toBe(3);
     });
   });
+
+  describe('reconcileProviders', () => {
+    const baseManifest = {
+      name: '@simplens/gmail',
+      version: '1.0.10',
+      channel: 'email',
+      displayName: 'Gmail',
+      description: 'Gmail provider',
+      requiredCredentials: ['EMAIL_USER', 'EMAIL_PASS'],
+    };
+
+    it('should auto-reload compatible providers and publish PROVIDER_UPSERTED', async () => {
+      const providerDoc = {
+        id: 'gmail-ok',
+        plugin_name: '@simplens/gmail',
+        channel: 'email',
+        enabled: true,
+        credentials: { encrypted_data: 'enc', iv: 'iv', auth_tag: 'tag', encrypted_dek: 'dek' },
+        options: { priority: 1 },
+      };
+      vi.spyOn(Provider, 'find').mockReturnValue({
+        lean: vi.fn().mockResolvedValue([providerDoc]),
+      } as any);
+      vi.spyOn(keypairManager, 'decryptCredentials').mockResolvedValue({
+        EMAIL_USER: 'user@gmail.com',
+        EMAIL_PASS: 'app-pass',
+      });
+      const updateOneSpy = vi.spyOn(Provider, 'updateOne').mockResolvedValue({ modifiedCount: 1 } as any);
+      vi.spyOn(Provider, 'findOne').mockReturnValue({
+        lean: vi.fn().mockResolvedValue({ ...providerDoc, plugin_version: '1.0.10' }),
+      } as any);
+      const loadSpy = vi.spyOn(ProviderManagerService, 'loadAndRegisterProvider').mockResolvedValue(undefined);
+
+      const result = await ProviderManagerService.reconcileProviders('@simplens/gmail', baseManifest, '1.0.10');
+
+      expect(updateOneSpy).toHaveBeenCalledWith(
+        { id: 'gmail-ok' },
+        {
+          $set: {
+            plugin_version: '1.0.10',
+            needs_reconfiguration: false,
+            missing_credentials: [],
+          },
+        }
+      );
+      expect(loadSpy).toHaveBeenCalled();
+      expect(PluginSyncService.publish).toHaveBeenCalledWith('PROVIDER_UPSERTED', { provider_id: 'gmail-ok' });
+      expect(result).toEqual({
+        reloaded_providers: ['gmail-ok'],
+        failed_reload_providers: [],
+        providers_needing_reconfiguration: [],
+      });
+    });
+
+    it('should flag incompatible providers with missing_credentials and keep them enabled', async () => {
+      const providerDoc = {
+        id: 'gmail-missing',
+        plugin_name: '@simplens/gmail',
+        channel: 'email',
+        enabled: true,
+        credentials: { encrypted_data: 'enc2', iv: 'iv', auth_tag: 'tag', encrypted_dek: 'dek' },
+      };
+      vi.spyOn(Provider, 'find').mockReturnValue({
+        lean: vi.fn().mockResolvedValue([providerDoc]),
+      } as any);
+      vi.spyOn(keypairManager, 'decryptCredentials').mockResolvedValue({
+        EMAIL_USER: 'user@gmail.com',
+        EMAIL_PASS: '   ', // blank/missing
+      });
+      const updateOneSpy = vi.spyOn(Provider, 'updateOne').mockResolvedValue({ modifiedCount: 1 } as any);
+      const loadSpy = vi.spyOn(ProviderManagerService, 'loadAndRegisterProvider').mockResolvedValue(undefined);
+
+      const result = await ProviderManagerService.reconcileProviders(
+        '@simplens/gmail',
+        { ...baseManifest, requiredCredentials: ['EMAIL_USER', 'EMAIL_PASS', 'OAUTH_TOKEN'] },
+        '1.0.10'
+      );
+
+      expect(updateOneSpy).toHaveBeenCalledWith(
+        { id: 'gmail-missing' },
+        {
+          $set: {
+            needs_reconfiguration: true,
+            missing_credentials: ['EMAIL_PASS', 'OAUTH_TOKEN'],
+          },
+        }
+      );
+      expect(loadSpy).not.toHaveBeenCalled();
+      expect(PluginSyncService.publish).toHaveBeenCalledWith('PROVIDER_NEEDS_RECONFIG', {
+        provider_id: 'gmail-missing',
+        missing_credentials: ['EMAIL_PASS', 'OAUTH_TOKEN'],
+      });
+      expect(result).toEqual({
+        reloaded_providers: [],
+        failed_reload_providers: [],
+        providers_needing_reconfiguration: [
+          { id: 'gmail-missing', missing_credentials: ['EMAIL_PASS', 'OAUTH_TOKEN'] },
+        ],
+      });
+    });
+
+    it('should not include disabled compatible providers in reloaded_providers', async () => {
+      const providerDoc = {
+        id: 'gmail-disabled',
+        plugin_name: '@simplens/gmail',
+        channel: 'email',
+        enabled: false,
+        credentials: { encrypted_data: 'enc', iv: 'iv', auth_tag: 'tag', encrypted_dek: 'dek' },
+      };
+      vi.spyOn(Provider, 'find').mockReturnValue({
+        lean: vi.fn().mockResolvedValue([providerDoc]),
+      } as any);
+      vi.spyOn(keypairManager, 'decryptCredentials').mockResolvedValue({
+        EMAIL_USER: 'user@gmail.com',
+        EMAIL_PASS: 'app-pass',
+      });
+      const updateOneSpy = vi.spyOn(Provider, 'updateOne').mockResolvedValue({ modifiedCount: 1 } as any);
+      const loadSpy = vi.spyOn(ProviderManagerService, 'loadAndRegisterProvider').mockResolvedValue(undefined);
+
+      const result = await ProviderManagerService.reconcileProviders('@simplens/gmail', baseManifest, '1.0.10');
+
+      expect(updateOneSpy).toHaveBeenCalledWith(
+        { id: 'gmail-disabled' },
+        {
+          $set: {
+            plugin_version: '1.0.10',
+            needs_reconfiguration: false,
+            missing_credentials: [],
+          },
+        }
+      );
+      expect(loadSpy).not.toHaveBeenCalled();
+      expect(PluginSyncService.publish).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        reloaded_providers: [],
+        failed_reload_providers: [],
+        providers_needing_reconfiguration: [],
+      });
+    });
+
+    it('should report enabled provider in failed_reload_providers when reload throws', async () => {
+      const providerDoc = {
+        id: 'gmail-fail-reload',
+        plugin_name: '@simplens/gmail',
+        channel: 'email',
+        enabled: true,
+        credentials: { encrypted_data: 'enc', iv: 'iv', auth_tag: 'tag', encrypted_dek: 'dek' },
+      };
+      vi.spyOn(Provider, 'find').mockReturnValue({
+        lean: vi.fn().mockResolvedValue([providerDoc]),
+      } as any);
+      vi.spyOn(keypairManager, 'decryptCredentials').mockResolvedValue({
+        EMAIL_USER: 'user@gmail.com',
+        EMAIL_PASS: 'app-pass',
+      });
+      vi.spyOn(Provider, 'updateOne').mockResolvedValue({ modifiedCount: 1 } as any);
+      vi.spyOn(Provider, 'findOne').mockReturnValue({
+        lean: vi.fn().mockResolvedValue({ ...providerDoc, plugin_version: '1.0.10' }),
+      } as any);
+      vi.spyOn(ProviderManagerService, 'loadAndRegisterProvider').mockRejectedValue(new Error('init failed'));
+
+      const result = await ProviderManagerService.reconcileProviders('@simplens/gmail', baseManifest, '1.0.10');
+
+      expect(PluginSyncService.publish).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        reloaded_providers: [],
+        failed_reload_providers: ['gmail-fail-reload'],
+        providers_needing_reconfiguration: [],
+      });
+    });
+  });
+
+  describe('registerSyncHandlers', () => {
+    it('should skip loading PROVIDER_UPSERTED when needs_reconfiguration is true', async () => {
+      const handlers: Record<string, (msg: any) => Promise<void>> = {};
+      vi.spyOn(PluginSyncService, 'on').mockImplementation((event: any, handler: any) => {
+        handlers[event] = handler;
+      });
+      const loadSpy = vi.spyOn(ProviderManagerService, 'loadAndRegisterProvider').mockResolvedValue(undefined);
+      vi.spyOn(Provider, 'findOne').mockResolvedValue({
+        id: 'gmail-reconf-pending',
+        enabled: true,
+        needs_reconfiguration: true,
+      } as any);
+
+      ProviderManagerService.registerSyncHandlers();
+      await handlers['PROVIDER_UPSERTED']({ payload: { provider_id: 'gmail-reconf-pending' } });
+
+      expect(loadSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateProvider reconfiguration clearing', () => {
+    it('should clear needs_reconfiguration when updated credentials satisfy requiredCredentials', async () => {
+      const providerDoc: any = {
+        _id: '507f1f77bcf86cd799439011',
+        id: 'gmail-reconf',
+        plugin_name: '@simplens/gmail',
+        channel: 'email',
+        enabled: true,
+        needs_reconfiguration: true,
+        missing_credentials: ['OAUTH_TOKEN'],
+        plugin_version: '1.0.9',
+        credentials: { encrypted_data: 'old', iv: 'iv', auth_tag: 'tag', encrypted_dek: 'dek' },
+        options: {},
+        save: vi.fn().mockResolvedValue(undefined),
+        toObject: () => providerDoc,
+      };
+      vi.spyOn(Provider, 'findOne').mockResolvedValue(providerDoc);
+      vi.spyOn(Plugin, 'findOne').mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
+          name: '@simplens/gmail',
+          version: '1.0.10',
+          manifest: { requiredCredentials: ['EMAIL_USER', 'OAUTH_TOKEN'] },
+        }),
+      } as any);
+      vi.spyOn(keypairManager, 'encryptCredentials').mockResolvedValue({
+        encrypted_data: 'new',
+        iv: 'iv',
+        auth_tag: 'tag',
+        encrypted_dek: 'dek',
+      });
+      vi.spyOn(keypairManager, 'decryptCredentials').mockResolvedValue({
+        EMAIL_USER: 'u@gmail.com',
+        OAUTH_TOKEN: 'tok-123',
+      });
+      vi.spyOn(ProviderManagerService, 'loadAndRegisterProvider').mockResolvedValue(undefined);
+
+      const res = await ProviderManagerService.updateProvider('gmail-reconf', {
+        credentials: { EMAIL_USER: 'u@gmail.com', OAUTH_TOKEN: 'tok-123' },
+      });
+
+      expect(providerDoc.needs_reconfiguration).toBe(false);
+      expect(providerDoc.missing_credentials).toEqual([]);
+      expect(providerDoc.plugin_version).toBe('1.0.10');
+      expect(res.needs_reconfiguration).toBe(false);
+    });
+  });
 });
